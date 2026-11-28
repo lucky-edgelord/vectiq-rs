@@ -15,7 +15,11 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Role menus | ✅ |
 | Onboarding (verify, rules, role menu from YAML, tutorial) | ✅ |
 | Verification (question, button, CAPTCHA links, gate, spam softban, invite gate, device and age checks) | ✅ (the CAPTCHA web page itself comes with the dashboard) |
-| Leveling, economy, giveaways, games, tickets | ⏳ |
+| Utility (userinfo, communityinfo, poll, analytics) | ✅ |
+| Leveling (XP, rank and leaderboard cards drawn in Rust, role rewards) | ✅ |
+| Economy (daily, work, pay, bank, shop, inventory, rich list) | ✅ |
+| Giveaways (🎉 to enter, automatic draw, reroll) | ✅ |
+| Games, tickets | ⏳ |
 | Security cam, updates, restore points, webhooks | ⏳ |
 | Web dashboard | ⏳ |
 | Marketplace modules (Fable, Kitsune, Quantum, Run code, Visual Novel, …) | ⏳ |

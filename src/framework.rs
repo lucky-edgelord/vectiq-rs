@@ -324,6 +324,18 @@ impl Ctx {
     pub async fn embed(&self, e: &Embed) -> anyhow::Result<String> {
         self.send(e.to_markdown()).await
     }
+    /// An embed with a picture in it: the body, the picture, then the footer (how the Python SDK sends one).
+    pub async fn embed_with_file(&self, e: &Embed, bytes: Vec<u8>, filename: &str) -> anyhow::Result<()> {
+        let v = &self.bot.vector;
+        v.send(&self.msg.chat_id, &e.body_markdown()).await?;
+        v.send_bytes(&self.msg.chat_id, bytes, filename, "").await?;
+        let foot = e.footer_markdown();
+        if !foot.is_empty() {
+            v.send(&self.msg.chat_id, &foot).await?;
+        }
+        Ok(())
+    }
+
     pub async fn react(&self, emoji: &str) -> anyhow::Result<()> {
         self.bot.vector.react(&self.msg.chat_id, &self.msg.id, emoji).await
     }

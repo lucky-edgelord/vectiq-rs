@@ -74,6 +74,16 @@ impl Embed {
         self
     }
 
+    /// Everything above the footer (an attached picture goes between this and [`footer_markdown`](Self::footer_markdown)).
+    pub fn body_markdown(&self) -> String {
+        Embed { footer: String::new(), timestamp: None, ..self.clone() }.to_markdown()
+    }
+
+    /// Just the footer and timestamp, in their own quote ("" when there's neither).
+    pub fn footer_markdown(&self) -> String {
+        Embed { footer: self.footer.clone(), timestamp: self.timestamp, ..Default::default() }.to_markdown()
+    }
+
     pub fn to_markdown(&self) -> String {
         let paint = |t: String| format!("<color {VECTOR_ACCENT}>{t}</color>");
         let mut lines: Vec<String> = Vec::new();

@@ -121,6 +121,8 @@ pub trait Vector: Send + Sync {
     async fn system_channel(&self, community_id: &str) -> Option<ChannelInfo>;
     /// Invite someone into a community.
     async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()>;
+    /// Someone's profile picture (at most 2 MB, a few seconds at most), or None.
+    async fn avatar(&self, npub: &str) -> Option<Vec<u8>>;
 }
 
 // ------------------------------------------------------------------------------------------- the real thing
@@ -280,6 +282,12 @@ impl Vector for Sdk {
     }
     async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
         self.bot.community(community_id).invite(npub).await.map_err(err)
+    }
+    async fn avatar(&self, npub: &str) -> Option<Vec<u8>> {
+        let url = self.bot.cached_profile(npub).await.map(|p| p.avatar).filter(|a| a.starts_with("http"))?;
+        let client = vector_sdk::net::build_http_client(std::time::Duration::from_secs(4)).ok()?;
+        let bytes = client.get(url.as_str()).send().await.ok()?.bytes().await.ok()?;
+        (bytes.len() <= 2_000_000).then(|| bytes.to_vec())
     }
 }
 
@@ -537,5 +545,8 @@ impl Vector for Fake {
     async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
         self.with(|s| s.sent.push(Sent::Invite(community_id.into(), npub.into())));
         Ok(())
+    }
+    async fn avatar(&self, _npub: &str) -> Option<Vec<u8>> {
+        None
     }
 }
