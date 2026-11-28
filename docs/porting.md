@@ -8,7 +8,9 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Database (`vectiq.db`, 11 migrations) | ✅ shared with the Python bot |
 | Commands, checks, error replies, `!help` | ✅ |
 | Core (`ping`, `about`, `help`, `modules`, `stats`) | ✅ |
-| Moderation, ban appeals, command limits | ⏳ next |
+| Moderation (warn, timeout, kick, ban, softban, tempban, unban, bans, unbanall, cases, purge, lock, slowmode) | ✅ |
+| Ban appeals (automatic DM form, staff card, votes) | ✅ |
+| Command limits | ✅ |
 | Onboarding, verification, welcome, roles | ⏳ |
 | Leveling, economy, giveaways, games, tickets | ⏳ |
 | Security cam, updates, restore points, webhooks | ⏳ |

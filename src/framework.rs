@@ -58,6 +58,8 @@ pub enum Check {
     Owner,
     /// Only inside a community, not in a DM.
     GuildOnly,
+    /// Only inside a community, with this module's own wording.
+    GuildOnlyMsg(&'static str),
     /// Only in a DM.
     DmOnly,
     /// The member needs this permission (the community's owner and admins always pass).
@@ -119,8 +121,13 @@ impl Command {
         self.checks.push(Check::DmOnly);
         self
     }
+    pub fn guild_only_with(mut self, msg: &'static str) -> Self {
+        self.checks.insert(0, Check::GuildOnlyMsg(msg));
+        self
+    }
     pub fn perm(mut self, bit: u64) -> Self {
-        if !self.checks.contains(&Check::GuildOnly) {
+        let guilded = self.checks.iter().any(|c| matches!(c, Check::GuildOnly | Check::GuildOnlyMsg(_)));
+        if !guilded {
             self.checks.push(Check::GuildOnly);
         }
         self.checks.push(Check::Perm(bit));
@@ -305,7 +312,8 @@ impl Ctx {
         match self.guild() {
             Some(g) => {
                 let v = &self.bot.vector;
-                v.is_owner(g, self.author()) || v.is_admin(g, self.author()) || v.can(g, self.author(), bit)
+                let boss = v.is_owner(g, self.author()) || v.is_admin(g, self.author());
+                boss || (bit != crate::vector::perm::ADMINISTRATOR && v.can(g, self.author(), bit))
             }
             None => false,
         }
@@ -319,6 +327,48 @@ impl Ctx {
     pub async fn react(&self, emoji: &str) -> anyhow::Result<()> {
         self.bot.vector.react(&self.msg.chat_id, &self.msg.id, emoji).await
     }
+    /// A member of this community named by argument `i`: an npub or mention, or their name.
+    pub async fn member(&self, i: usize, what: &str) -> Result<String, CmdError> {
+        let arg = self.need(i, what)?;
+        let gid = self.gid()?;
+        if let Some(n) = crate::util::find_npub(&arg) {
+            return Ok(n);
+        }
+        let want = arg.trim_start_matches('@').trim().to_lowercase();
+        for m in self.bot.vector.members(&gid).await {
+            if self.bot.vector.display_name(&m).await.to_lowercase() == want {
+                return Ok(m);
+            }
+        }
+        Err(usage(format!("Member \"{arg}\" not found.")))
+    }
+
+    /// Anyone named by argument `i`, member or not: an npub or mention (or a member's name).
+    pub async fn user(&self, i: usize, what: &str) -> Result<String, CmdError> {
+        let arg = self.need(i, what)?;
+        if let Some(n) = crate::util::find_npub(&arg) {
+            return Ok(n);
+        }
+        if self.guild().is_some() {
+            if let Ok(m) = self.member(i, what).await {
+                return Ok(m);
+            }
+        }
+        Err(usage(format!("User \"{arg}\" not found.")))
+    }
+
+    /// A role named by argument `i`.
+    pub async fn role(&self, i: usize, what: &str) -> Result<crate::vector::RoleInfo, CmdError> {
+        let arg = self.need(i, what)?;
+        self.bot.find_role(&self.gid()?, &arg).await.ok_or_else(|| usage(format!("Role \"{arg}\" not found.")))
+    }
+
+    /// An integer argument, with Python's wording when it isn't one.
+    pub fn int(&self, i: usize, what: &str) -> Result<i64, CmdError> {
+        let a = self.need(i, what)?;
+        a.parse().map_err(|_| usage(format!("Converting to \"int\" failed for parameter \"{what}\".")))
+    }
+
     /// `!` or whatever the prefix is.
     pub fn p(&self) -> &str {
         &self.prefix

@@ -8,12 +8,23 @@ use crate::db::Db;
 use crate::embed::{fail, Embed};
 use crate::framework::{Args, Check, CmdError, Command, Ctx, Event, GlobalCheck, Module};
 use crate::stores::Stores;
-use crate::vector::{perm, Incoming, Vector};
+use crate::util::alnum;
+use crate::vector::{perm, ChannelInfo, Incoming, RoleInfo, Vector};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Something that happened, for webhook hooks and the dashboard (`bot.emit`): (community, kind, title, text).
+#[derive(Clone, Debug)]
+pub struct Happening {
+    pub guild: String,
+    pub kind: String,
+    pub title: String,
+    pub text: String,
+}
+
 pub struct Bot {
     pub vector: Arc<dyn Vector>,
+    pub events: tokio::sync::broadcast::Sender<Happening>,
     config: RwLock<Config>,
     pub db: Db,
     pub stores: Stores,
@@ -51,6 +62,7 @@ impl Bot {
         }
         Arc::new(Bot {
             vector,
+            events: tokio::sync::broadcast::channel(256).0,
             config: RwLock::new(config),
             stores: Stores::new(db.clone()),
             db,
@@ -68,6 +80,76 @@ impl Bot {
     pub fn update_config(&self, f: impl FnOnce(&mut Config)) {
         let mut c = self.config.write().unwrap_or_else(|p| p.into_inner());
         f(&mut c);
+    }
+
+    /// Is this community in scope (`communities:` in config.yaml; empty means all)?
+    pub async fn serves(&self, gid: &str) -> bool {
+        let wanted: Vec<String> = self.config().list("communities").iter().map(|c| c.to_lowercase()).collect();
+        if wanted.is_empty() || wanted.contains(&gid.to_lowercase()) {
+            return true;
+        }
+        wanted.contains(&self.vector.community_name(gid).await.to_lowercase())
+    }
+
+    /// A channel by id or name; loosely, so "mod-log" finds "🛡┊mod-log" (as Python Vectiq).
+    pub async fn find_channel(&self, gid: &str, reference: &str) -> Option<ChannelInfo> {
+        let r = reference.trim().trim_start_matches('#');
+        if r.is_empty() {
+            return None;
+        }
+        let chans = self.vector.channels(gid).await;
+        if let Some(c) = chans.iter().find(|c| c.id == r || c.name.eq_ignore_ascii_case(r)) {
+            return Some(c.clone());
+        }
+        let want = alnum(r);
+        if want.is_empty() {
+            return None;
+        }
+        chans.into_iter().find(|c| alnum(&c.name).contains(&want))
+    }
+
+    /// A role by id, `@name` or name.
+    pub async fn find_role(&self, gid: &str, reference: &str) -> Option<RoleInfo> {
+        let r = reference.trim().trim_start_matches('@');
+        self.vector.roles(gid).await.into_iter().find(|x| x.id == r || x.name.eq_ignore_ascii_case(r))
+    }
+
+    /// The role, created if it doesn't exist.
+    pub async fn ensure_role(&self, gid: &str, name: &str) -> anyhow::Result<RoleInfo> {
+        match self.find_role(gid, name).await {
+            Some(r) => Ok(r),
+            None => self.vector.create_role(gid, name).await,
+        }
+    }
+
+    /// Announce something that happened. Webhook hooks subscribe to `kind`.
+    pub fn emit(&self, gid: &str, kind: &str, title: &str, text: &str) {
+        let _ = self.events.send(Happening {
+            guild: gid.into(),
+            kind: kind.into(),
+            title: title.into(),
+            text: text.into(),
+        });
+    }
+
+    /// Post an embed to a channel named in config (a log channel). Failing quietly is fine: it's a log.
+    pub async fn log_to(&self, gid: &str, reference: &str, title: &str, text: &str) {
+        if let Some(ch) = self.find_channel(gid, reference).await {
+            if let Err(e) = self.vector.send(&ch.id, &Embed::new(title).description(text).to_markdown()).await {
+                tracing::warn!("log channel send failed: {e:#}");
+            }
+        }
+    }
+
+    /// A display name that never fails, with a short npub as the last resort.
+    pub async fn name_of(&self, npub: &str) -> String {
+        self.vector.display_name(npub).await
+    }
+
+    /// Staff: the community owner, an admin, or someone who can manage messages.
+    pub fn is_staff(&self, gid: &str, npub: &str) -> bool {
+        let v = &self.vector;
+        v.is_owner(gid, npub) || v.is_admin(gid, npub) || v.can(gid, npub, perm::MANAGE_MESSAGES)
     }
 
     pub fn module(&self, id: &str) -> Option<&Arc<dyn Module>> {
@@ -173,6 +255,7 @@ impl Bot {
                 Check::GuildOnly if ctx.is_dm() => {
                     return Err(CmdError::Check("This command cannot be used in private messages.".into()))
                 }
+                Check::GuildOnlyMsg(m) if ctx.is_dm() => return Err(CmdError::Check((*m).into())),
                 Check::DmOnly if !ctx.is_dm() => {
                     return Err(CmdError::Check("Send this to me in a private message.".into()))
                 }

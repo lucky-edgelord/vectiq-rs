@@ -12,4 +12,5 @@ pub mod modules;
 pub mod run;
 pub mod stores;
 pub mod testing;
+pub mod util;
 pub mod vector;
