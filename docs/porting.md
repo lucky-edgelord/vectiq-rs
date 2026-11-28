@@ -23,6 +23,8 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Security cam (echo every channel into one, dashboard feed in memory) | ✅ |
 | Link safety (oisd.nl lists cached in `data/linksafety`, allow/block, Safe Browsing) | ✅ |
 | Image guard (picture blocklist with the same dhash as Python, Sightengine and HTTP detectors) | ✅ (NudeNet and nsfw-detector are Python-only models; `block`/`test` take attached pictures, not replies yet) |
+| Events (RSVP by reaction, waitlists, reminders, repeats across DST, attendee roles, banner and month pictures, .ics files) | ✅ |
+| Notifications (YouTube, Twitch, RSS/Atom alerts) | ✅ |
 | Games | ⏳ |
 | Updates, restore points, webhooks | ⏳ |
 | Web dashboard | ⏳ |

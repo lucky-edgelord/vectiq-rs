@@ -7,12 +7,14 @@ use crate::framework::Module;
 pub mod appeals;
 pub mod core;
 pub mod economy;
+pub mod events;
 pub mod giveaways;
 pub mod imageguard;
 pub mod leveling;
 pub mod limits;
 pub mod linksafety;
 pub mod moderation;
+pub mod notifications;
 pub mod onboarding;
 pub mod roles;
 pub mod securitycam;
@@ -40,5 +42,7 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         securitycam::module(),
         linksafety::module(),
         imageguard::module(),
+        events::module(),
+        notifications::module(),
     ]
 }

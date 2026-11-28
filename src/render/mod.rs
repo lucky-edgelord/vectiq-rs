@@ -1,6 +1,7 @@
 //! Pictures the bot sends (rank cards, leaderboards, calendars), drawn the way the Python bot draws them with
 //! Pillow: tiny-skia for shapes, ab_glyph for text, the bundled Inter font.
 
+pub mod calendar;
 pub mod cards;
 
 use std::sync::OnceLock;
@@ -39,6 +40,8 @@ pub enum Anchor {
     LeftTop,
     Middle,
     RightTop,
+    /// Pillow's `lm`: left edge, vertically centred.
+    LeftMiddle,
 }
 
 pub struct Canvas {
@@ -173,12 +176,12 @@ impl Canvas {
         let width = Self::text_width(text, w, size);
         let (ascent, descent) = (f.ascent(), f.descent());
         let x0 = match anchor {
-            Anchor::LeftTop => x,
+            Anchor::LeftTop | Anchor::LeftMiddle => x,
             Anchor::Middle => x - width / 2.0,
             Anchor::RightTop => x - width,
         };
         let baseline = match anchor {
-            Anchor::Middle => y + (ascent + descent) / 2.0,
+            Anchor::Middle | Anchor::LeftMiddle => y + (ascent + descent) / 2.0,
             _ => y + ascent,
         };
         let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
