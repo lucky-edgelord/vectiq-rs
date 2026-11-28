@@ -9,6 +9,7 @@ pub mod db;
 pub mod embed;
 pub mod framework;
 pub mod modules;
+pub mod render;
 pub mod run;
 pub mod stores;
 pub mod testing;

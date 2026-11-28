@@ -36,6 +36,10 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Role menus | `rolemenu create <title> \| 🎮=Gamer` `rolemenu list` `rolemenu delete` |
 | Onboarding | `agree` `tutorial` `onboarding` |
 | Verification | `verify [answer]` `forceverify` `unverify` `adult` `verification` `verification reset` |
+| Utility | `userinfo` `communityinfo` `poll Q? \| A \| B` `analytics [days]` |
+| Leveling | `rank` `leaderboard [page]` `givexp` `resetxp` `levelreward [add\|remove]` `levelcurve` |
+| Economy | `balance` `daily` `work` `pay` `deposit` `withdraw` `richest` `transactions` `addmoney` `shop [add\|remove]` `buy` `inventory` |
+| Giveaways | `giveaway start <time> <winners> <prize>` `giveaway end\|reroll\|cancel <id>` `giveaway list` |
 
 ## Develop
 

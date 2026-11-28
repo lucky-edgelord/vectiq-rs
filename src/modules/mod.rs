@@ -6,10 +6,14 @@ use crate::framework::Module;
 
 pub mod appeals;
 pub mod core;
+pub mod economy;
+pub mod giveaways;
+pub mod leveling;
 pub mod limits;
 pub mod moderation;
 pub mod onboarding;
 pub mod roles;
+pub mod utility;
 pub mod verification;
 pub mod welcome;
 
@@ -24,5 +28,9 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         welcome::module(),
         onboarding::module(),
         roles::module(),
+        utility::module(),
+        leveling::module(),
+        economy::module(),
+        giveaways::module(),
     ]
 }

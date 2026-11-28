@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::db::{s, Db};
 use crate::p;
 
+pub mod fun;
 pub mod members;
 pub mod moderation;
 
@@ -21,6 +22,9 @@ pub struct Stores {
     pub role_menus: members::RoleMenus,
     pub challenges: members::Challenges,
     pub gate: members::Gate,
+    pub levels: fun::Levels,
+    pub economy: fun::Economy,
+    pub giveaways: fun::Giveaways,
 }
 
 impl Stores {
@@ -35,7 +39,10 @@ impl Stores {
             onboarding: members::Onboarding { db: db.clone() },
             role_menus: members::RoleMenus { db: db.clone() },
             challenges: members::Challenges { db: db.clone() },
-            gate: members::Gate { db },
+            gate: members::Gate { db: db.clone() },
+            levels: fun::Levels { db: db.clone() },
+            economy: fun::Economy { db: db.clone() },
+            giveaways: fun::Giveaways { db },
         }
     }
 }
