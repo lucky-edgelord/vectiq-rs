@@ -32,6 +32,7 @@ pub struct Bot {
     pub commands: Vec<Arc<Command>>,
     checks: Vec<GlobalCheck>,
     pub started: Instant,
+    state: std::sync::Mutex<std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>>,
 }
 
 impl Bot {
@@ -70,7 +71,15 @@ impl Bot {
             commands,
             checks,
             started: Instant::now(),
+            state: Default::default(),
         })
+    }
+
+    /// A module's in-memory state, one per bot (made on first use). Commands and listeners share it.
+    pub fn state<T: Default + Send + Sync + 'static>(&self) -> Arc<T> {
+        let mut map = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let slot = map.entry(std::any::TypeId::of::<T>()).or_insert_with(|| Arc::new(T::default()));
+        slot.clone().downcast::<T>().expect("state type")
     }
 
     pub fn config(&self) -> RwLockReadGuard<'_, Config> {

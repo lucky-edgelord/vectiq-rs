@@ -38,7 +38,14 @@ pub fn convert(sdk: &VectorBot, ev: BotEvent) -> Option<Event> {
             by: reaction.author_id,
         },
         BotEvent::ReactionRemoved { chat_id, message, by, .. } => {
-            Event::ReactionRemoved { community_id: community_of(sdk, &chat_id), chat_id, message_id: message.id, by }
+            let still = message.reactions.iter().filter(|r| r.author_id == by).map(|r| r.emoji.clone()).collect();
+            Event::ReactionRemoved {
+                community_id: community_of(sdk, &chat_id),
+                chat_id,
+                message_id: message.id,
+                by,
+                still,
+            }
         }
         BotEvent::MemberJoin { community_id, channel_id, npub, .. } => {
             Event::MemberJoin { community_id, npub, channel_id }

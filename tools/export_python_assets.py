@@ -13,7 +13,7 @@ from vectiq.config import defaults  # noqa: E402
 from vectiq.db.migrations import MIGRATIONS  # noqa: E402
 
 out = Path(__file__).resolve().parents[1] / "assets"
-(out / "defaults.json").write_text(json.dumps(defaults(), indent=1, ensure_ascii=False, sort_keys=True) + "\n")
+(out / "defaults.json").write_text(json.dumps(defaults(), indent=1, ensure_ascii=False) + "\n")
 mig = out / "migrations"
 mig.mkdir(parents=True, exist_ok=True)
 for i, sql in enumerate(MIGRATIONS, 1):

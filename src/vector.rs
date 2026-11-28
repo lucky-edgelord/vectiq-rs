@@ -117,6 +117,10 @@ pub trait Vector: Send + Sync {
     async fn set_read_only(&self, chat_id: &str, read_only: bool) -> anyhow::Result<()>;
     /// Who is banned in a community.
     fn banned(&self, community_id: &str) -> Vec<String>;
+    /// Where the community's join/leave lines go (its System Messages channel, or the default one).
+    async fn system_channel(&self, community_id: &str) -> Option<ChannelInfo>;
+    /// Invite someone into a community.
+    async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()>;
 }
 
 // ------------------------------------------------------------------------------------------- the real thing
@@ -268,6 +272,15 @@ impl Vector for Sdk {
     fn banned(&self, community_id: &str) -> Vec<String> {
         self.bot.community(community_id).banned()
     }
+    async fn system_channel(&self, community_id: &str) -> Option<ChannelInfo> {
+        let id = self.bot.community(community_id).system_channel().ok().flatten()?.id().to_string();
+        let name =
+            self.channels(community_id).await.into_iter().find(|c| c.id == id).map(|c| c.name).unwrap_or_default();
+        Some(ChannelInfo { id, name })
+    }
+    async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).invite(npub).await.map_err(err)
+    }
 }
 
 // ------------------------------------------------------------------------------------------- the fake, for tests
@@ -287,6 +300,7 @@ pub enum Sent {
     Timeout(String, u64),
     Untimeout(String),
     Hide { chat: String, message: String },
+    Invite(String, String),
     ReadOnly { chat: String, on: bool },
     AddRole(String, String),
     RemoveRole(String, String),
@@ -516,5 +530,12 @@ impl Vector for Fake {
             b.sort();
             b
         })
+    }
+    async fn system_channel(&self, _community_id: &str) -> Option<ChannelInfo> {
+        self.with(|s| s.channels.first().cloned())
+    }
+    async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::Invite(community_id.into(), npub.into())));
+        Ok(())
     }
 }

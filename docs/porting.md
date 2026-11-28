@@ -11,7 +11,10 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Moderation (warn, timeout, kick, ban, softban, tempban, unban, bans, unbanall, cases, purge, lock, slowmode) | ✅ |
 | Ban appeals (automatic DM form, staff card, votes) | ✅ |
 | Command limits | ✅ |
-| Onboarding, verification, welcome, roles | ⏳ |
+| Welcome (messages, DM, join/leave counts) | ✅ |
+| Role menus | ✅ |
+| Onboarding (verify, rules, role menu from YAML, tutorial) | ✅ |
+| Verification (question, button, CAPTCHA links, gate, spam softban, invite gate, device and age checks) | ✅ (the CAPTCHA web page itself comes with the dashboard) |
 | Leveling, economy, giveaways, games, tickets | ⏳ |
 | Security cam, updates, restore points, webhooks | ⏳ |
 | Web dashboard | ⏳ |

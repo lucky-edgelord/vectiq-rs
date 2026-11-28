@@ -132,6 +132,14 @@ impl Db {
         .await??)
     }
 
+    /// Run synchronous code on the connection while holding it, e.g. a transaction nothing else can interleave with.
+    pub async fn with_conn<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
+    ) -> anyhow::Result<T> {
+        self.run(f).await
+    }
+
     /// Apply each migration newer than `PRAGMA user_version`, each in its own transaction.
     pub async fn migrate(&self) -> anyhow::Result<usize> {
         self.run(|c| {
