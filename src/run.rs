@@ -28,6 +28,18 @@ pub fn convert(sdk: &VectorBot, ev: BotEvent) -> Option<Event> {
                 mine: m.message.mine,
                 at: m.message.at,
                 attachments: m.message.attachments.iter().map(|a| a.name.clone()).collect(),
+                files: m
+                    .message
+                    .attachments
+                    .iter()
+                    .map(|a| crate::vector::File {
+                        name: a.name.clone(),
+                        extension: a.extension.clone(),
+                        size: a.size,
+                        sdk: Some(a.clone()),
+                        data: None,
+                    })
+                    .collect(),
             })
         }
         BotEvent::Reaction { chat_id, message, reaction, .. } => Event::Reaction {

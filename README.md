@@ -40,6 +40,10 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Leveling | `rank` `leaderboard [page]` `givexp` `resetxp` `levelreward [add\|remove]` `levelcurve` |
 | Economy | `balance` `daily` `work` `pay` `deposit` `withdraw` `richest` `transactions` `addmoney` `shop [add\|remove]` `buy` `inventory` |
 | Giveaways | `giveaway start <time> <winners> <prize>` `giveaway end\|reroll\|cancel <id>` `giveaway list` |
+| Tickets | `ticket open [subject]` `ticket claim` `ticket close [reason]` `ticket list` `ticket transcript <id>` |
+| Security cam | `securitycam` `securitycam set [channel]` `securitycam off` |
+| Link safety | `linksafety` `linksafety check <link>` `linksafety update` |
+| Image guard | `imageguard` `imageguard block [note]` `imageguard unblock <id>` `imageguard list` `imageguard test` |
 
 ## Develop
 

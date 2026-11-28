@@ -26,6 +26,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub db_path: PathBuf,
     pub invite_urls: Vec<String>,
+    /// The process environment plus `.env` (API keys named by `*_env` settings live here).
+    pub env: HashMap<String, String>,
 }
 
 pub fn defaults() -> Value {
@@ -137,6 +139,7 @@ impl Config {
                 .get("VECTIQ_INVITE_URLS")
                 .map(|s| s.split_whitespace().map(String::from).collect())
                 .unwrap_or_default(),
+            env: env.iter().filter(|(k, _)| k.as_str() != "VECTOR_NSEC").map(|(k, v)| (k.clone(), v.clone())).collect(),
         };
         cfg.validate()?;
         Ok(cfg)
@@ -228,6 +231,15 @@ impl Config {
             .as_object()
             .map(|m| m.iter().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect())
             .unwrap_or_default()
+    }
+
+    /// An environment variable (or `.env` entry), empty when missing.
+    pub fn env_var(&self, name: &str) -> String {
+        if name.is_empty() {
+            String::new()
+        } else {
+            self.env.get(name).cloned().unwrap_or_default()
+        }
     }
 
     pub fn prefix(&self) -> String {
