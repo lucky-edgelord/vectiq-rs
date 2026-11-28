@@ -155,6 +155,10 @@ pub trait Vector: Send + Sync {
     async fn grant_access(&self, community_id: &str, channel_id: &str, npub: &str) -> anyhow::Result<()>;
     /// Download and decrypt an attachment.
     async fn download(&self, file: &File, author: &str) -> anyhow::Result<Vec<u8>>;
+    /// The SDK itself, for what only it can do (Mini App sessions). None in tests.
+    fn sdk(&self) -> Option<vector_sdk::VectorBot> {
+        None
+    }
 }
 
 // ------------------------------------------------------------------------------------------- the real thing
@@ -333,6 +337,9 @@ impl Vector for Sdk {
     }
     async fn grant_access(&self, community_id: &str, channel_id: &str, npub: &str) -> anyhow::Result<()> {
         self.bot.community(community_id).grant_access(channel_id, npub).await.map_err(err)
+    }
+    fn sdk(&self) -> Option<vector_sdk::VectorBot> {
+        Some(self.bot.clone())
     }
     async fn download(&self, file: &File, author: &str) -> anyhow::Result<Vec<u8>> {
         match &file.sdk {

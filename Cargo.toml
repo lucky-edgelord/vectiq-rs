@@ -7,6 +7,11 @@ license = "MIT"
 repository = "https://github.com/lucky-edgelord/vectiq-rs"
 rust-version = "1.85"
 
+[features]
+default = ["xdc"]
+# Mini games: the bot joins the apps' realtime channel as the referee.
+xdc = ["vector_sdk/xdc"]
+
 [dependencies]
 vector_sdk = { version = "0.14.0", default-features = false }
 tokio = { version = "1", features = ["full"] }
