@@ -213,6 +213,14 @@ impl Db {
         self.run(move |c| c.execute_batch(&script)).await
     }
 
+    /// Replace the whole database with the one in `src`, in place, while it stays open. Refuses a newer schema.
+    pub async fn restore_from(&self, src: &Path) -> anyhow::Result<()> {
+        let schema: i64 = Connection::open(src)?.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        anyhow::ensure!(schema as usize <= MIGRATIONS.len(), "that restore point is from a newer version of Vectiq");
+        let src = src.to_path_buf();
+        self.with_conn(move |c| c.restore(rusqlite::MAIN_DB, &src, None::<fn(rusqlite::backup::Progress)>)).await
+    }
+
     /// Copy the whole database to `dest` while it stays in use (SQLite's online backup).
     pub async fn snapshot(&self, dest: &Path) -> anyhow::Result<()> {
         let dest = dest.to_path_buf();
