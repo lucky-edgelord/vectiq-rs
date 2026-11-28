@@ -8,6 +8,7 @@ pub mod appeals;
 pub mod core;
 pub mod economy;
 pub mod events;
+pub mod games;
 pub mod giveaways;
 pub mod imageguard;
 pub mod leveling;
@@ -50,5 +51,6 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         updates::module(),
         restorepoints::module(),
         webhooks::module(),
+        games::module(),
     ]
 }

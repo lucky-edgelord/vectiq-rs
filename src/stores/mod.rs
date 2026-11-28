@@ -31,6 +31,7 @@ pub struct Stores {
     pub image_blocks: safety::ImageBlocks,
     pub events: events::Events,
     pub notify: safety::Notify,
+    pub games: fun::GameStats,
 }
 
 impl Stores {
@@ -52,7 +53,8 @@ impl Stores {
             tickets: safety::Tickets { db: db.clone() },
             image_blocks: safety::ImageBlocks { db: db.clone() },
             events: events::Events { db: db.clone() },
-            notify: safety::Notify { db },
+            notify: safety::Notify { db: db.clone() },
+            games: fun::GameStats { db },
         }
     }
 }

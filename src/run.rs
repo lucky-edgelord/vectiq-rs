@@ -9,7 +9,7 @@ use crate::bot::Bot;
 use crate::framework::Event;
 use crate::vector::{Incoming, Sdk};
 
-fn community_of(sdk: &VectorBot, chat_id: &str) -> Option<String> {
+pub fn community_of(sdk: &VectorBot, chat_id: &str) -> Option<String> {
     sdk.channel(chat_id).community().map(|c| c.id().to_string())
 }
 

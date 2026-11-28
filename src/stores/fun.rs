@@ -752,3 +752,47 @@ mod tests {
         assert!(gw.finish(g.id).await.unwrap().is_empty(), "only once");
     }
 }
+
+/// Wins, draws and scores per game (Python `GameStatsStore`).
+#[derive(Clone)]
+pub struct GameStats {
+    pub(crate) db: Db,
+}
+
+impl GameStats {
+    pub async fn record(
+        &self,
+        gid: &str,
+        uid: &str,
+        game: &str,
+        won: bool,
+        drawn: bool,
+        score: i64,
+    ) -> anyhow::Result<()> {
+        self.db
+            .execute(
+                "INSERT INTO game_stats (guild_id,user_id,game,played,won,drawn,score) VALUES (?,?,?,1,?,?,?) \
+                 ON CONFLICT(guild_id,user_id,game) DO UPDATE SET played=played+1, won=won+excluded.won, \
+                 drawn=drawn+excluded.drawn, score=score+excluded.score",
+                p![gid, uid, game, won as i64, drawn as i64, score],
+            )
+            .await?;
+        Ok(())
+    }
+    pub async fn for_user(&self, gid: &str, uid: &str) -> anyhow::Result<Vec<Row>> {
+        self.db
+            .all(
+                "SELECT game, played, won, drawn, score FROM game_stats WHERE guild_id=? AND user_id=? ORDER BY game",
+                p![gid, uid],
+            )
+            .await
+    }
+    pub async fn leaderboard(&self, gid: &str, game: &str, limit: i64) -> anyhow::Result<Vec<Row>> {
+        self.db
+            .all(
+                "SELECT user_id, played, won, drawn, score FROM game_stats WHERE guild_id=? AND game=? ORDER BY won DESC, score DESC, user_id LIMIT ?",
+                p![gid, game, limit],
+            )
+            .await
+    }
+}

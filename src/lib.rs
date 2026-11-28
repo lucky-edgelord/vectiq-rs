@@ -10,6 +10,7 @@ pub mod db;
 pub mod embed;
 pub mod enforce;
 pub mod framework;
+pub mod games;
 pub mod ics;
 pub mod imagecheck;
 pub mod modules;
