@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::db::{s, Db};
 use crate::p;
 
+pub mod events;
 pub mod fun;
 pub mod members;
 pub mod moderation;
@@ -28,6 +29,8 @@ pub struct Stores {
     pub giveaways: fun::Giveaways,
     pub tickets: safety::Tickets,
     pub image_blocks: safety::ImageBlocks,
+    pub events: events::Events,
+    pub notify: safety::Notify,
 }
 
 impl Stores {
@@ -47,7 +50,9 @@ impl Stores {
             economy: fun::Economy { db: db.clone() },
             giveaways: fun::Giveaways { db: db.clone() },
             tickets: safety::Tickets { db: db.clone() },
-            image_blocks: safety::ImageBlocks { db },
+            image_blocks: safety::ImageBlocks { db: db.clone() },
+            events: events::Events { db: db.clone() },
+            notify: safety::Notify { db },
         }
     }
 }

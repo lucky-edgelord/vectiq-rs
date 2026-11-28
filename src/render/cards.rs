@@ -5,15 +5,15 @@ use sha2::{Digest, Sha256};
 
 use super::{commas, Anchor, Canvas, Rgb, Weight};
 
-const BG: Rgb = (11, 11, 12);
-const CARD: Rgb = (21, 21, 23);
-const CARD_HI: Rgb = (24, 30, 28);
-const LINE: Rgb = (38, 38, 42);
-const TEXT: Rgb = (242, 242, 243);
-const DIM: Rgb = (140, 142, 148);
-const TRACK: Rgb = (36, 36, 40);
+pub const BG: Rgb = (11, 11, 12);
+pub const CARD: Rgb = (21, 21, 23);
+pub const CARD_HI: Rgb = (24, 30, 28);
+pub const LINE: Rgb = (38, 38, 42);
+pub const TEXT: Rgb = (242, 242, 243);
+pub const DIM: Rgb = (140, 142, 148);
+pub const TRACK: Rgb = (36, 36, 40);
 pub const ACCENT: Rgb = (89, 252, 179);
-const ACCENT_DK: Rgb = (34, 160, 112);
+pub const ACCENT_DK: Rgb = (34, 160, 112);
 const PILL: Rgb = (18, 40, 32);
 
 fn medal(position: i64) -> Option<Rgb> {
@@ -51,7 +51,7 @@ impl Entry {
 }
 
 /// The ◤◢ strip Vector's community names use.
-fn motif(c: &mut Canvas, x: f32, y: f32, size: f32, color: Rgb) {
+pub fn motif(c: &mut Canvas, x: f32, y: f32, size: f32, color: Rgb) {
     for i in 0..4 {
         let ox = x + i as f32 * size * 1.05;
         let pts = if i % 2 == 0 {

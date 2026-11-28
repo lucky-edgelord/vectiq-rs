@@ -208,3 +208,70 @@ impl ImageBlocks {
         Ok(best)
     }
 }
+
+/// Stream and video alert feeds, and the items already announced (Python `NotifyStore`).
+#[derive(Clone)]
+pub struct Notify {
+    pub(crate) db: Db,
+}
+
+impl Notify {
+    #[allow(clippy::too_many_arguments)]
+    pub async fn add(
+        &self,
+        gid: &str,
+        kind: &str,
+        source: &str,
+        channel: &str,
+        message: &str,
+        role: &str,
+        by: &str,
+    ) -> anyhow::Result<i64> {
+        self.db
+            .execute(
+                "INSERT OR REPLACE INTO notify_feeds (guild_id,kind,source,channel_id,message,role,by_id,at) VALUES (?,?,?,?,?,?,?,?)",
+                p![gid, kind, source, channel, message, role, by, now()],
+            )
+            .await?;
+        let v = self
+            .db
+            .scalar(
+                "SELECT id FROM notify_feeds WHERE guild_id=? AND kind=? AND source=? AND channel_id=?",
+                p![gid, kind, source, channel],
+                Value::from(0),
+            )
+            .await?;
+        Ok(v.as_i64().unwrap_or(0))
+    }
+    pub async fn remove(&self, gid: &str, id: i64) -> anyhow::Result<bool> {
+        Ok(self.db.execute("DELETE FROM notify_feeds WHERE guild_id=? AND id=?", p![gid, id]).await? > 0)
+    }
+    pub async fn feeds(&self, gid: Option<&str>) -> anyhow::Result<Vec<Row>> {
+        match gid {
+            None => self.db.all("SELECT * FROM notify_feeds ORDER BY id", p![]).await,
+            Some(g) => self.db.all("SELECT * FROM notify_feeds WHERE guild_id=? ORDER BY id", p![g]).await,
+        }
+    }
+    pub async fn seen(&self, key: &str) -> anyhow::Result<std::collections::HashSet<String>> {
+        Ok(self
+            .db
+            .all("SELECT item_id FROM notify_seen WHERE feed_key=?", p![key])
+            .await?
+            .iter()
+            .map(|r| s(r, "item_id"))
+            .collect())
+    }
+    pub async fn mark(&self, key: &str, ids: &[String]) -> anyhow::Result<()> {
+        let t = now();
+        for id in ids {
+            self.db
+                .execute("INSERT OR IGNORE INTO notify_seen (feed_key,item_id,at) VALUES (?,?,?)", p![key, id, t])
+                .await?;
+        }
+        Ok(())
+    }
+    pub async fn prune(&self, days: i64) -> anyhow::Result<()> {
+        self.db.execute("DELETE FROM notify_seen WHERE at < ?", p![now() - days * 86400]).await?;
+        Ok(())
+    }
+}

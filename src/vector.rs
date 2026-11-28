@@ -133,6 +133,7 @@ pub trait Vector: Send + Sync {
     async fn add_role(&self, community_id: &str, npub: &str, role_id: &str) -> anyhow::Result<()>;
     async fn remove_role(&self, community_id: &str, npub: &str, role_id: &str) -> anyhow::Result<()>;
     async fn create_role(&self, community_id: &str, name: &str) -> anyhow::Result<RoleInfo>;
+    async fn delete_role(&self, community_id: &str, role_id: &str) -> anyhow::Result<()>;
     async fn join(&self, invite_url: &str) -> anyhow::Result<String>;
 
     /// Remove someone else's message as a moderator.
@@ -284,6 +285,9 @@ impl Vector for Sdk {
         let r = self.bot.community(community_id).create_role(vector_sdk::RoleSpec::new(name)).await.map_err(err)?;
         Ok(RoleInfo { id: r.id().to_string(), name: name.to_string() })
     }
+    async fn delete_role(&self, community_id: &str, role_id: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).role(role_id).delete().await.map_err(err)
+    }
     async fn join(&self, invite_url: &str) -> anyhow::Result<String> {
         Ok(self.bot.join(invite_url).await.map_err(err)?.id().to_string())
     }
@@ -362,6 +366,7 @@ pub enum Sent {
     Channel { name: String, private: bool },
     DeleteChannel(String),
     Grant(String, String),
+    DeleteRole(String),
 }
 
 #[derive(Default)]
@@ -607,6 +612,13 @@ impl Vector for Fake {
             s.sent.push(Sent::Channel { name: name.into(), private });
             Ok(id)
         })
+    }
+    async fn delete_role(&self, _community_id: &str, role_id: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.roles.retain(|r| r.id != role_id);
+            s.sent.push(Sent::DeleteRole(role_id.into()));
+        });
+        Ok(())
     }
     async fn delete_channel(&self, _community_id: &str, channel_id: &str) -> anyhow::Result<()> {
         self.with(|s| {
