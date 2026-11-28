@@ -29,6 +29,7 @@ regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10"
 roxmltree = "0.20"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 hex = "0.4"
 form_urlencoded = "1"

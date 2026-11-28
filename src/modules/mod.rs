@@ -16,11 +16,14 @@ pub mod linksafety;
 pub mod moderation;
 pub mod notifications;
 pub mod onboarding;
+pub mod restorepoints;
 pub mod roles;
 pub mod securitycam;
 pub mod tickets;
+pub mod updates;
 pub mod utility;
 pub mod verification;
+pub mod webhooks;
 pub mod welcome;
 
 /// All modules the bot knows. Which run is decided by `modules:` in config.yaml (core ones always do).
@@ -44,5 +47,8 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         imageguard::module(),
         events::module(),
         notifications::module(),
+        updates::module(),
+        restorepoints::module(),
+        webhooks::module(),
     ]
 }

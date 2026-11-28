@@ -3,6 +3,7 @@
 //! It reads the same `config.yaml` and opens the same `vectiq.db` as the Python bot, so a community can switch
 //! without losing anything.
 
+pub mod backup;
 pub mod bot;
 pub mod config;
 pub mod db;
@@ -16,6 +17,8 @@ pub mod render;
 pub mod run;
 pub mod stores;
 pub mod testing;
+pub mod updates;
 pub mod util;
 pub mod vector;
+pub mod webhooks;
 pub mod when;

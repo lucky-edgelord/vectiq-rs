@@ -18,6 +18,12 @@ struct Cli {
     /// Check config.yaml and the database, then exit.
     #[arg(long)]
     check: bool,
+    /// Make a restore point with this description, then exit.
+    #[arg(long, value_name = "DESCRIPTION")]
+    backup: Option<String>,
+    /// List the restore points, then exit.
+    #[arg(long)]
+    restore_points: bool,
 }
 
 #[tokio::main]
@@ -57,6 +63,17 @@ async fn start(cli: Cli) -> anyhow::Result<()> {
             Ok(()) => tracing::info!("applied {n} setting(s) changed in the dashboard"),
             Err(e) => tracing::error!("ignoring dashboard settings: {e}"),
         }
+    }
+    if let Some(label) = &cli.backup {
+        let p = vectiq::backup::create(&config, Some(&db), label, "manual").await?;
+        println!("✅ restore point {} ({})", p.id, vectiq::backup::size(p.size));
+        return Ok(());
+    }
+    if cli.restore_points {
+        for (n, p) in vectiq::backup::list(&config).iter().enumerate() {
+            println!("{:>2}  {}  {:<9}  {:>8}  {}", n + 1, p.when(), p.kind, vectiq::backup::size(p.size), p.label);
+        }
+        return Ok(());
     }
     if cli.check {
         println!("✅ {} is fine; database at schema {}", cfg_path.display(), db.version().await?);

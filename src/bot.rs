@@ -91,6 +91,27 @@ impl Bot {
         f(&mut c);
     }
 
+    /// Load config.yaml again with the dashboard's settings over it (after a rollback or an import). True when
+    /// the set of modules changed, which only a restart applies.
+    pub async fn reload_settings(&self) -> anyhow::Result<bool> {
+        let (path, env, before) = {
+            let c = self.config();
+            (c.path.clone(), c.env.clone(), c.enabled_modules())
+        };
+        let mut fresh = Config::load(Some(&path), &env)?;
+        let overrides = self.stores.overrides.all().await?;
+        if !overrides.is_empty() {
+            fresh.apply_overrides(overrides)?;
+        }
+        let after = fresh.enabled_modules();
+        self.update_config(|c| {
+            let nsec = std::mem::take(&mut c.nsec);
+            *c = fresh;
+            c.nsec = nsec;
+        });
+        Ok(before != after)
+    }
+
     /// Is this community in scope (`communities:` in config.yaml; empty means all)?
     pub async fn serves(&self, gid: &str) -> bool {
         let wanted: Vec<String> = self.config().list("communities").iter().map(|c| c.to_lowercase()).collect();

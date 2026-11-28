@@ -26,6 +26,8 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Events (RSVP by reaction, waitlists, reminders, repeats across DST, attendee roles, banner and month pictures, .ics files) | ✅ |
 | Notifications (YouTube, Twitch, RSS/Atom alerts) | ✅ |
 | Games | ⏳ |
-| Updates, restore points, webhooks | ⏳ |
+| Updates (check, owner DM, `update now`: pull + `cargo build --release` + restart) | ✅ |
+| Restore points (same zip format as Python, schedule, rollback with undo, `--backup`) | ✅ |
+| Webhooks (shared `webhooks.db`, sync, DM the URL, mirror events, rotate) | ✅ (the HTTP endpoint comes with the web server) |
 | Web dashboard | ⏳ |
 | Marketplace modules (Fable, Kitsune, Quantum, Run code, Visual Novel, …) | ⏳ |
