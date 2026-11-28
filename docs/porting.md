@@ -25,6 +25,7 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Image guard (picture blocklist with the same dhash as Python, Sightengine and HTTP detectors) | ✅ (NudeNet and nsfw-detector are Python-only models; `block`/`test` take attached pictures, not replies yet) |
 | Events (RSVP by reaction, waitlists, reminders, repeats across DST, attendee roles, banner and month pictures, .ics files) | ✅ |
 | Notifications (YouTube, Twitch, RSS/Atom alerts) | ✅ |
+| Music (play/search/queue, vote-skip, loop, filters, seek, 24/7, now-playing and queue cards, reaction controls; `voice` feature, on by default; needs ffmpeg and yt-dlp) | ✅ |
 | Games (Tic-Tac-Toe, Connect Four, Trivia, Slots as Mini Apps; the bot referees on the realtime channel; `xdc` feature, on by default) | ✅ |
 | Updates (check, owner DM, `update now`: pull + `cargo build --release` + restart) | ✅ |
 | Restore points (same zip format as Python, schedule, rollback with undo, `--backup`) | ✅ |

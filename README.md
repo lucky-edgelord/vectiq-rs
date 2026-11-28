@@ -46,6 +46,7 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Image guard | `imageguard` `imageguard block [note]` `imageguard unblock <id>` `imageguard list` `imageguard test` |
 | Events | `event create Title \| when \| length \| description` `event list` `event info` `event edit` `event rsvp` `event who` `event cancel` `event delete` `event repost` `event ics` `event timezone` `calendar [month\|ics]` |
 | Notifications | `notify` `notify add youtube\|twitch\|rss <source> [channel] [role]` `notify remove <id>` `notify check` |
+| Music | `play` `playnext` `search` `join` `leave` `pause` `resume` `skip` `forceskip` `skipto` `back` `replay` `seek` `nowplaying` `queue` `remove` `move` `shuffle` `clearqueue` `removedupes` `leavecleanup` `loop` `volume` `filter` `247` |
 | Games | `games` `game <tictactoe\|connect4\|trivia\|slots>` `gamestats [member]` `gameboard [game]` |
 | Owners | `update` `update now` `restorepoint` `restorepoint create [description]` `restorepoint rollback <n> confirm` `webhooks` `webhooks sync\|rotate\|test` |
 

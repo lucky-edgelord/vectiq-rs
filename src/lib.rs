@@ -14,6 +14,7 @@ pub mod games;
 pub mod ics;
 pub mod imagecheck;
 pub mod modules;
+pub mod music;
 pub mod render;
 pub mod run;
 pub mod stores;
