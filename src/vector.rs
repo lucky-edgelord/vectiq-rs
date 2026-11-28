@@ -20,6 +20,8 @@ pub mod perm {
     pub const PIN_MESSAGES: u64 = 1 << 11;
     pub const MODERATE_MEMBERS: u64 = 1 << 26;
     pub const MANAGE_NICKNAMES: u64 = 1 << 28;
+    /// Not a Vector bit: only the community's owner and admins have it.
+    pub const ADMINISTRATOR: u64 = 1 << 62;
 
     /// The name Python Vectiq shows in "You are missing … permission(s)".
     pub fn name(bit: u64) -> &'static str {
@@ -107,6 +109,14 @@ pub trait Vector: Send + Sync {
     async fn remove_role(&self, community_id: &str, npub: &str, role_id: &str) -> anyhow::Result<()>;
     async fn create_role(&self, community_id: &str, name: &str) -> anyhow::Result<RoleInfo>;
     async fn join(&self, invite_url: &str) -> anyhow::Result<String>;
+
+    /// Remove someone else's message as a moderator.
+    async fn hide(&self, chat_id: &str, message_id: &str) -> anyhow::Result<()>;
+    /// The latest messages in a chat, newest last: (id, author npub).
+    async fn history(&self, chat_id: &str, limit: usize) -> Vec<(String, String)>;
+    async fn set_read_only(&self, chat_id: &str, read_only: bool) -> anyhow::Result<()>;
+    /// Who is banned in a community.
+    fn banned(&self, community_id: &str) -> Vec<String>;
 }
 
 // ------------------------------------------------------------------------------------------- the real thing
@@ -240,6 +250,24 @@ impl Vector for Sdk {
     async fn join(&self, invite_url: &str) -> anyhow::Result<String> {
         Ok(self.bot.join(invite_url).await.map_err(err)?.id().to_string())
     }
+    async fn hide(&self, chat_id: &str, message_id: &str) -> anyhow::Result<()> {
+        self.bot.channel(chat_id).hide(message_id).await.map_err(err)
+    }
+    async fn history(&self, chat_id: &str, limit: usize) -> Vec<(String, String)> {
+        self.bot
+            .channel(chat_id)
+            .history(limit)
+            .await
+            .into_iter()
+            .map(|m| (m.id.clone(), m.npub.clone().unwrap_or_default()))
+            .collect()
+    }
+    async fn set_read_only(&self, chat_id: &str, read_only: bool) -> anyhow::Result<()> {
+        self.bot.channel(chat_id).set_read_only(read_only).await.map_err(err)
+    }
+    fn banned(&self, community_id: &str) -> Vec<String> {
+        self.bot.community(community_id).banned()
+    }
 }
 
 // ------------------------------------------------------------------------------------------- the fake, for tests
@@ -258,6 +286,8 @@ pub enum Sent {
     Kick(String),
     Timeout(String, u64),
     Untimeout(String),
+    Hide { chat: String, message: String },
+    ReadOnly { chat: String, on: bool },
     AddRole(String, String),
     RemoveRole(String, String),
 }
@@ -275,6 +305,8 @@ pub struct FakeState {
     pub member_roles: HashMap<String, Vec<String>>,
     pub names: HashMap<String, String>,
     pub fail_dm: HashSet<String>,
+    /// What `history` returns, per chat: (id, author).
+    pub history: HashMap<String, Vec<(String, String)>>,
     next: u64,
 }
 
@@ -463,5 +495,26 @@ impl Vector for Fake {
     }
     async fn join(&self, _invite_url: &str) -> anyhow::Result<String> {
         Ok("g1".into())
+    }
+    async fn hide(&self, chat_id: &str, message_id: &str) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::Hide { chat: chat_id.into(), message: message_id.into() }));
+        Ok(())
+    }
+    async fn history(&self, chat_id: &str, limit: usize) -> Vec<(String, String)> {
+        self.with(|s| {
+            let h = s.history.get(chat_id).cloned().unwrap_or_default();
+            h[h.len().saturating_sub(limit)..].to_vec()
+        })
+    }
+    async fn set_read_only(&self, chat_id: &str, on: bool) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::ReadOnly { chat: chat_id.into(), on }));
+        Ok(())
+    }
+    fn banned(&self, _community_id: &str) -> Vec<String> {
+        self.with(|s| {
+            let mut b: Vec<String> = s.banned.iter().cloned().collect();
+            b.sort();
+            b
+        })
     }
 }

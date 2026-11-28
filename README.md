@@ -29,6 +29,9 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Module | Commands |
 | --- | --- |
 | Core | `ping` `about` `help [command]` `modules` `stats` |
+| Moderation | `warn` `warnings` `delwarn` `clearwarns` `timeout` `untimeout` `kick` `ban` `softban` `tempban` `unban` `bans` `unbanall` `case` `history` `modlog` `purge` `lock` `unlock` `slowmode` |
+| Ban appeals | `appeal` (by DM, or sent automatically on ban) `appeals` `appealvote` |
+| Command limits | `limit <command or module> <roles>` `limit clear` `limits` |
 
 ## Develop
 

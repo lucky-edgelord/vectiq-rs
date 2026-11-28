@@ -25,7 +25,7 @@ pub async fn rig(modules: Vec<Arc<dyn Module>>, yaml: &str) -> (Arc<Bot>, Arc<Fa
     let fake = Arc::new(Fake::default());
     fake.with(|s| {
         s.owners.insert("g1".into(), "npubGuildOwner".into());
-        s.members = vec![OWNER.into(), MOD.into(), MEMBER.into()];
+        s.members = vec![OWNER.into(), MOD.into(), MEMBER.into(), "npubGuildOwner".into()];
         s.perms.insert(MOD.into(), u64::MAX >> 1);
     });
     let bot = Bot::new(fake.clone(), cfg, Db::memory().await.unwrap(), modules);

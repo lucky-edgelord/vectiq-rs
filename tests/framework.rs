@@ -20,10 +20,10 @@ impl Module for Demo {
     }
     fn commands(&self) -> Vec<Command> {
         vec![
-            Command::new("ban").usage("<user> [reason]").help("Ban someone.").perm(perm::BAN).run(
+            Command::new("zap").usage("<user> [reason]").help("Zap someone.").perm(perm::BAN).run(
                 |ctx: Ctx| async move {
                     let who = ctx.need(0, "user")?;
-                    ctx.send(format!("banned {who} for {}", ctx.rest(1))).await?;
+                    ctx.send(format!("zapped {who} for {}", ctx.rest(1))).await?;
                     Ok(())
                 },
             ),
@@ -73,13 +73,13 @@ async fn ping_and_prefix_rules() {
 #[tokio::test]
 async fn permission_owner_and_dm_checks_reply_like_python() {
     let (bot, fake) = rig(with_demo(), "modules: {demo: true}").await;
-    bot.dispatch(say(MEMBER, "!ban npubX spam")).await;
+    bot.dispatch(say(MEMBER, "!zap npubX spam")).await;
     assert_eq!(fake.last(), "❌ You are missing Ban Members permission(s) to run this command.");
-    bot.dispatch(say(MOD, "!ban npubX spamming the chat")).await;
-    assert_eq!(fake.last(), "banned npubX for spamming the chat");
-    bot.dispatch(say("npubGuildOwner", "!ban npubY")).await;
-    assert_eq!(fake.last(), "banned npubY for ", "the community owner always passes");
-    bot.dispatch(dm(MOD, "!ban npubX")).await;
+    bot.dispatch(say(MOD, "!zap npubX spamming the chat")).await;
+    assert_eq!(fake.last(), "zapped npubX for spamming the chat");
+    bot.dispatch(say("npubGuildOwner", "!zap npubY")).await;
+    assert_eq!(fake.last(), "zapped npubY for ", "the community owner always passes");
+    bot.dispatch(dm(MOD, "!zap npubX")).await;
     assert_eq!(fake.last(), "❌ This command cannot be used in private messages.");
     bot.dispatch(say(MEMBER, "!secret")).await;
     assert_eq!(fake.last(), "❌ Only a Vectiq owner can do that.");
@@ -90,8 +90,8 @@ async fn permission_owner_and_dm_checks_reply_like_python() {
 #[tokio::test]
 async fn usage_and_unexpected_errors() {
     let (bot, fake) = rig(with_demo(), "modules: {demo: true}").await;
-    bot.dispatch(say(MOD, "!ban")).await;
-    assert_eq!(fake.last(), "❌ user is a required argument that is missing.\nUsage: `!ban <user> [reason]`");
+    bot.dispatch(say(MOD, "!zap")).await;
+    assert_eq!(fake.last(), "❌ user is a required argument that is missing.\nUsage: `!zap <user> [reason]`");
     bot.dispatch(say(MOD, "!picky")).await;
     assert_eq!(fake.last(), "❌ That's not a colour.\nUsage: `!picky`");
     bot.dispatch(say(MOD, "!boom")).await;
@@ -113,7 +113,7 @@ async fn groups_subcommands_and_clashes() {
 #[tokio::test]
 async fn modules_switched_off_have_no_commands() {
     let (bot, fake) = rig(with_demo(), "").await;
-    bot.dispatch(say(MOD, "!ban npubX")).await;
+    bot.dispatch(say(MOD, "!zap npubX")).await;
     assert!(fake.texts().is_empty());
 }
 
@@ -123,9 +123,9 @@ async fn help_lists_by_module_and_explains_one_command() {
     bot.dispatch(say(MEMBER, "!help")).await;
     let h = fake.last();
     assert!(h.contains("**Help**") && h.contains("**Core**") && h.contains("`!ping` — Check the bot is alive."));
-    assert!(h.contains("**Demo**") && h.contains("`!ban` — Ban someone.") && h.contains("!help <command> for more"));
-    bot.dispatch(say(MEMBER, "!help ban")).await;
-    assert!(fake.last().contains("!ban <user> [reason]") && fake.last().contains("Ban someone."));
+    assert!(h.contains("**Demo**") && h.contains("`!zap` — Zap someone.") && h.contains("!help <command> for more"));
+    bot.dispatch(say(MEMBER, "!help zap")).await;
+    assert!(fake.last().contains("!zap <user> [reason]") && fake.last().contains("Zap someone."));
     bot.dispatch(say(MEMBER, "!help tickets list")).await;
     assert!(fake.last().contains("!tickets list"));
     bot.dispatch(say(MEMBER, "!help nope")).await;

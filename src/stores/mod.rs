@@ -6,15 +6,26 @@ use serde_json::{Map, Value};
 use crate::db::{s, Db};
 use crate::p;
 
+pub mod moderation;
+
 #[derive(Clone)]
 pub struct Stores {
     pub settings: Settings,
     pub overrides: Overrides,
+    pub cases: moderation::Cases,
+    pub appeals: moderation::Appeals,
+    pub softbans: moderation::Softbans,
 }
 
 impl Stores {
     pub fn new(db: Db) -> Stores {
-        Stores { settings: Settings { db: db.clone() }, overrides: Overrides { db } }
+        Stores {
+            settings: Settings { db: db.clone() },
+            overrides: Overrides { db: db.clone() },
+            cases: moderation::Cases { db: db.clone() },
+            appeals: moderation::Appeals { db: db.clone() },
+            softbans: moderation::Softbans { db },
+        }
     }
 }
 
