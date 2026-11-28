@@ -1,0 +1,31 @@
+[package]
+name = "vectiq"
+version = "0.1.0"
+edition = "2021"
+description = "Vectiq, the all-in-one community bot for Vector, in Rust"
+license = "MIT"
+repository = "https://github.com/lucky-edgelord/vectiq-rs"
+rust-version = "1.85"
+
+[dependencies]
+vector_sdk = { version = "0.14.0", default-features = false }
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+thiserror = "2"
+async-trait = "0.1"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+rusqlite = { version = "0.38", features = ["bundled", "backup"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

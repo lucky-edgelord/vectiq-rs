@@ -1,0 +1,104 @@
+//! Typed access to the tables, mirroring Python Vectiq's `stores/`. Values are JSON in the same columns, so
+//! either bot reads what the other wrote.
+
+use serde_json::{Map, Value};
+
+use crate::db::{s, Db};
+use crate::p;
+
+#[derive(Clone)]
+pub struct Stores {
+    pub settings: Settings,
+    pub overrides: Overrides,
+}
+
+impl Stores {
+    pub fn new(db: Db) -> Stores {
+        Stores { settings: Settings { db: db.clone() }, overrides: Overrides { db } }
+    }
+}
+
+/// Per-community settings changed at runtime (`guild_settings`). The global ones use guild id "".
+#[derive(Clone)]
+pub struct Settings {
+    db: Db,
+}
+
+impl Settings {
+    pub async fn get(&self, guild: &str, key: &str) -> anyhow::Result<Option<Value>> {
+        let row = self.db.one("SELECT value FROM guild_settings WHERE guild_id=? AND key=?", p![guild, key]).await?;
+        Ok(row.map(|r| serde_json::from_str(&s(&r, "value")).unwrap_or(Value::Null)))
+    }
+    pub async fn get_or(&self, guild: &str, key: &str, default: Value) -> anyhow::Result<Value> {
+        Ok(self.get(guild, key).await?.unwrap_or(default))
+    }
+    pub async fn set(&self, guild: &str, key: &str, value: &Value) -> anyhow::Result<()> {
+        self.db
+            .execute(
+                "INSERT INTO guild_settings (guild_id,key,value) VALUES (?,?,?) ON CONFLICT(guild_id,key) DO UPDATE SET value=excluded.value",
+                p![guild, key, value.to_string()],
+            )
+            .await?;
+        Ok(())
+    }
+    pub async fn unset(&self, guild: &str, key: &str) -> anyhow::Result<()> {
+        self.db.execute("DELETE FROM guild_settings WHERE guild_id=? AND key=?", p![guild, key]).await?;
+        Ok(())
+    }
+    pub async fn all(&self, guild: &str) -> anyhow::Result<Map<String, Value>> {
+        let rows =
+            self.db.all("SELECT key, value FROM guild_settings WHERE guild_id=? ORDER BY key", p![guild]).await?;
+        Ok(rows.iter().map(|r| (s(r, "key"), serde_json::from_str(&s(r, "value")).unwrap_or(Value::Null))).collect())
+    }
+}
+
+/// Settings edited on the dashboard (`config_overrides`), layered over config.yaml.
+#[derive(Clone)]
+pub struct Overrides {
+    db: Db,
+}
+
+impl Overrides {
+    pub async fn all(&self) -> anyhow::Result<Map<String, Value>> {
+        let rows = self.db.all("SELECT path, value FROM config_overrides ORDER BY path", p![]).await?;
+        Ok(rows.iter().map(|r| (s(r, "path"), serde_json::from_str(&s(r, "value")).unwrap_or(Value::Null))).collect())
+    }
+    pub async fn set(&self, path: &str, value: &Value, npub: &str) -> anyhow::Result<()> {
+        self.db
+            .execute(
+                "INSERT INTO config_overrides (path,value,updated_by,updated_at) VALUES (?,?,?,?) \
+                 ON CONFLICT(path) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
+                p![path, value.to_string(), npub, crate::embed::chrono_now()],
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn settings_round_trip_as_json_like_python() {
+        let db = Db::memory().await.unwrap();
+        let st = Stores::new(db.clone());
+        st.settings.set("g1", "command_limits", &json!({"ping": ["r1"]})).await.unwrap();
+        assert_eq!(st.settings.get("g1", "command_limits").await.unwrap(), Some(json!({"ping": ["r1"]})));
+        // stored exactly the way Python's json.dumps would leave it readable
+        let raw = db.scalar("SELECT value FROM guild_settings", p![], Value::Null).await.unwrap();
+        assert_eq!(serde_json::from_str::<Value>(raw.as_str().unwrap()).unwrap(), json!({"ping": ["r1"]}));
+        assert_eq!(st.settings.all("g1").await.unwrap().len(), 1);
+        st.settings.unset("g1", "command_limits").await.unwrap();
+        assert_eq!(st.settings.get("g1", "command_limits").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn overrides_round_trip() {
+        let st = Stores::new(Db::memory().await.unwrap());
+        st.overrides.set("updates.notify", &json!(false), "npub1").await.unwrap();
+        st.overrides.set("updates.notify", &json!(true), "npub1").await.unwrap();
+        assert_eq!(st.overrides.all().await.unwrap()["updates.notify"], json!(true));
+    }
+}

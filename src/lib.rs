@@ -1,0 +1,15 @@
+//! Vectiq, the all-in-one community bot for Vector, in Rust.
+//!
+//! It reads the same `config.yaml` and opens the same `vectiq.db` as the Python bot, so a community can switch
+//! without losing anything.
+
+pub mod bot;
+pub mod config;
+pub mod db;
+pub mod embed;
+pub mod framework;
+pub mod modules;
+pub mod run;
+pub mod stores;
+pub mod testing;
+pub mod vector;

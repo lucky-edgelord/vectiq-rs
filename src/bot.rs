@@ -1,0 +1,260 @@
+//! The bot: config, database, the modules that are on, and how a message becomes a command.
+
+use std::sync::{Arc, RwLock, RwLockReadGuard};
+use std::time::Instant;
+
+use crate::config::Config;
+use crate::db::Db;
+use crate::embed::{fail, Embed};
+use crate::framework::{Args, Check, CmdError, Command, Ctx, Event, GlobalCheck, Module};
+use crate::stores::Stores;
+use crate::vector::{perm, Incoming, Vector};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub struct Bot {
+    pub vector: Arc<dyn Vector>,
+    config: RwLock<Config>,
+    pub db: Db,
+    pub stores: Stores,
+    pub modules: Vec<Arc<dyn Module>>,
+    pub commands: Vec<Arc<Command>>,
+    checks: Vec<GlobalCheck>,
+    pub started: Instant,
+}
+
+impl Bot {
+    /// Build a bot with the given modules (only those switched on in config, plus core ones, are used).
+    pub fn new(vector: Arc<dyn Vector>, config: Config, db: Db, all: Vec<Arc<dyn Module>>) -> Arc<Bot> {
+        let modules: Vec<Arc<dyn Module>> =
+            all.into_iter().filter(|m| m.id().is_empty() || config.enabled(m.id())).collect();
+        let mut commands: Vec<Arc<Command>> = Vec::new();
+        let mut checks = Vec::new();
+        for m in &modules {
+            for c in m.commands() {
+                let c = c.finish(m.title(), None);
+                if let Some(clash) = commands.iter().find(|o| c.names().any(|n| o.matches(n))) {
+                    tracing::warn!(
+                        "{}: command {} clashes with {} from {}; skipped",
+                        m.title(),
+                        c.name,
+                        clash.name,
+                        clash.module
+                    );
+                    continue;
+                }
+                commands.push(Arc::new(c));
+            }
+            if let Some(chk) = m.global_check() {
+                checks.push(chk);
+            }
+        }
+        Arc::new(Bot {
+            vector,
+            config: RwLock::new(config),
+            stores: Stores::new(db.clone()),
+            db,
+            modules,
+            commands,
+            checks,
+            started: Instant::now(),
+        })
+    }
+
+    pub fn config(&self) -> RwLockReadGuard<'_, Config> {
+        self.config.read().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn update_config(&self, f: impl FnOnce(&mut Config)) {
+        let mut c = self.config.write().unwrap_or_else(|p| p.into_inner());
+        f(&mut c);
+    }
+
+    pub fn module(&self, id: &str) -> Option<&Arc<dyn Module>> {
+        self.modules.iter().find(|m| m.id() == id)
+    }
+
+    pub fn find(&self, word: &str) -> Option<Arc<Command>> {
+        self.commands.iter().find(|c| c.matches(word)).cloned()
+    }
+
+    /// Every command and subcommand, by qualified name.
+    pub fn walk(&self) -> Vec<Arc<Command>> {
+        fn go(c: &Arc<Command>, out: &mut Vec<Arc<Command>>) {
+            out.push(c.clone());
+            for s in &c.subs {
+                go(s, out);
+            }
+        }
+        let mut out = vec![];
+        for c in &self.commands {
+            go(c, &mut out);
+        }
+        out
+    }
+
+    /// Fan an event out to every module, then treat a message as a possible command.
+    pub async fn handle(self: &Arc<Self>, event: Event) {
+        for m in self.modules.clone() {
+            let bot = self.clone();
+            let ev = event.clone();
+            // one module's slow or failing handler must not hold up the others
+            tokio::spawn(async move { m.on_event(&bot, &ev).await });
+        }
+        if let Event::Message(msg) = event {
+            self.dispatch(msg).await;
+        }
+    }
+
+    /// Run the command in `msg`, if it is one. Returns the reply error, if any (for tests).
+    pub async fn dispatch(self: &Arc<Self>, msg: Incoming) -> Option<CmdError> {
+        if msg.mine || msg.author == self.vector.npub() {
+            return None;
+        }
+        let prefix = self.config().prefix();
+        let body = msg.text.strip_prefix(&prefix)?.to_string();
+        if body.starts_with(char::is_whitespace) || body.is_empty() {
+            return None;
+        }
+        let mut args = Args::parse(&body);
+        let word = args.get(0)?.to_string();
+        let mut cmd = self.find(&word)?;
+        args = args.skip(1);
+        // descend into subcommands while the next word names one
+        while let Some(next) = args.get(0) {
+            match cmd.subs.iter().find(|s| s.matches(next)) {
+                Some(sub) => {
+                    cmd = sub.clone();
+                    args = args.skip(1);
+                }
+                None => break,
+            }
+        }
+        let ctx = Ctx { bot: self.clone(), msg, prefix: prefix.clone(), command: Some(cmd.clone()), args };
+        let result = self.invoke(ctx.clone(), cmd.clone()).await;
+        match result {
+            Ok(()) => None,
+            Err(e) => {
+                let reply = match &e {
+                    CmdError::Check(m) => fail(m),
+                    CmdError::Usage(m) => format!("{}\nUsage: `{}`", fail(m), cmd.signature(&prefix)),
+                    CmdError::Other(err) => {
+                        tracing::error!("command {} failed: {err:#}", cmd.qualified);
+                        fail("Something went wrong. It has been logged.")
+                    }
+                };
+                if let Err(send) = ctx.send(reply).await {
+                    tracing::warn!("couldn't send the error reply: {send:#}");
+                }
+                Some(e)
+            }
+        }
+    }
+
+    async fn invoke(&self, ctx: Ctx, cmd: Arc<Command>) -> Result<(), CmdError> {
+        // a group's own checks apply to its subcommands too
+        let mut chain: Vec<Check> = Vec::new();
+        let names: Vec<&str> = cmd.qualified.split(' ').collect();
+        if let Some(root) = self.find(names[0]) {
+            let mut node = root;
+            chain.extend(node.checks.iter().cloned());
+            for n in &names[1..] {
+                if let Some(s) = node.subs.iter().find(|s| s.name == *n).cloned() {
+                    chain.extend(s.checks.iter().cloned());
+                    node = s;
+                }
+            }
+        }
+        for check in &chain {
+            match check {
+                Check::Owner if !ctx.is_owner() => {
+                    return Err(CmdError::Check("Only a Vectiq owner can do that.".into()))
+                }
+                Check::GuildOnly if ctx.is_dm() => {
+                    return Err(CmdError::Check("This command cannot be used in private messages.".into()))
+                }
+                Check::DmOnly if !ctx.is_dm() => {
+                    return Err(CmdError::Check("Send this to me in a private message.".into()))
+                }
+                Check::Perm(bit) if !ctx.can(*bit) => {
+                    return Err(CmdError::Check(format!(
+                        "You are missing {} permission(s) to run this command.",
+                        perm::name(*bit)
+                    )))
+                }
+                _ => {}
+            }
+        }
+        for g in &self.checks {
+            g(ctx.clone(), cmd.clone()).await?;
+        }
+        match &cmd.handler {
+            Some(h) => h(ctx).await,
+            // a group typed without a subcommand: list them
+            None => {
+                let lines: Vec<String> =
+                    cmd.subs.iter().map(|s| format!("`{}` — {}", s.signature(ctx.p()), s.short_help())).collect();
+                ctx.embed(&Embed::new(cmd.signature(ctx.p())).description(cmd.help).field(
+                    "Commands",
+                    lines.join("\n"),
+                    false,
+                ))
+                .await?;
+                Ok(())
+            }
+        }
+    }
+
+    /// `!help`, grouped by module, like Python Vectiq's `EmbedHelpCommand`.
+    pub fn help(&self, prefix: &str, topic: Option<&str>) -> Result<Embed, String> {
+        if let Some(t) = topic.filter(|t| !t.is_empty()) {
+            let words: Vec<&str> = t.trim_start_matches(prefix).split_whitespace().collect();
+            let mut cmd = self.find(words[0]).ok_or_else(|| format!("No command called \"{t}\" found."))?;
+            for w in &words[1..] {
+                cmd = cmd
+                    .subs
+                    .iter()
+                    .find(|s| s.matches(w))
+                    .cloned()
+                    .ok_or_else(|| format!("No command called \"{t}\" found."))?;
+            }
+            let mut names = cmd.name.to_string();
+            if !cmd.aliases.is_empty() {
+                names = format!("[{}|{}]", cmd.name, cmd.aliases.join("|"));
+            }
+            let parent = cmd.qualified.rsplit_once(' ').map(|(p, _)| format!("{p} ")).unwrap_or_default();
+            let mut e = Embed::new(format!("{prefix}{parent}{names} {}", cmd.usage).trim_end().to_string());
+            if !cmd.help.is_empty() {
+                e = e.description(cmd.help);
+            }
+            if !cmd.subs.is_empty() {
+                let lines: Vec<String> =
+                    cmd.subs.iter().map(|s| format!("`{prefix}{}` — {}", s.qualified, s.short_help())).collect();
+                e = e.field("Subcommands", lines.join("\n"), false);
+            }
+            return Ok(e);
+        }
+        let mut e = Embed::new("Help");
+        for m in &self.modules {
+            let lines: Vec<String> = self
+                .commands
+                .iter()
+                .filter(|c| c.module == m.title() && !c.hidden)
+                .map(|c| {
+                    let doc = c.short_help();
+                    format!(
+                        "`{prefix}{}` {}",
+                        c.qualified,
+                        if doc.is_empty() { String::new() } else { format!("— {doc}") }
+                    )
+                    .trim_end()
+                    .to_string()
+                })
+                .collect();
+            if !lines.is_empty() {
+                e = e.field(m.title(), lines.join("\n"), false);
+            }
+        }
+        Ok(e.footer(format!("{prefix}help <command> for more")))
+    }
+}

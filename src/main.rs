@@ -1,0 +1,81 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use clap::Parser;
+
+use vectiq::bot::{Bot, VERSION};
+use vectiq::config::{load_dotenv, Config};
+use vectiq::db::Db;
+use vectiq::{modules, run};
+
+/// Vectiq: the all-in-one community bot for Vector.
+#[derive(Parser)]
+#[command(version = VERSION, about)]
+struct Cli {
+    /// The config file (default: $VECTIQ_CONFIG or config.yaml).
+    #[arg(long)]
+    config: Option<PathBuf>,
+    /// Check config.yaml and the database, then exit.
+    #[arg(long)]
+    check: bool,
+}
+
+#[tokio::main]
+async fn main() -> std::process::ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("VECTIQ_LOG")
+                .unwrap_or_else(|_| "info,vector_core=warn,nostr=warn".into()),
+        )
+        .init();
+    match start(Cli::parse()).await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("❌ {e:#}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+async fn start(cli: Cli) -> anyhow::Result<()> {
+    let mut env: HashMap<String, String> = std::env::vars().collect();
+    let cfg_path = cli
+        .config
+        .clone()
+        .or_else(|| env.get("VECTIQ_CONFIG").map(PathBuf::from))
+        .unwrap_or_else(|| "config.yaml".into());
+    load_dotenv(&PathBuf::from(".env"), &mut env);
+    if let Some(dir) = cfg_path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        load_dotenv(&dir.join(".env"), &mut env);
+    }
+    let mut config = Config::load(Some(&cfg_path), &env)?;
+    let db = Db::open(&config.db_path).await?;
+    let overrides = vectiq::stores::Stores::new(db.clone()).overrides.all().await?;
+    if !overrides.is_empty() {
+        let n = overrides.len();
+        match config.apply_overrides(overrides) {
+            Ok(()) => tracing::info!("applied {n} setting(s) changed in the dashboard"),
+            Err(e) => tracing::error!("ignoring dashboard settings: {e}"),
+        }
+    }
+    if cli.check {
+        println!("✅ {} is fine; database at schema {}", cfg_path.display(), db.version().await?);
+        return Ok(());
+    }
+    if config.nsec.is_empty() {
+        anyhow::bail!("set VECTOR_NSEC (in .env or the environment) to the bot's key");
+    }
+    for m in config.enabled_modules() {
+        tracing::info!("module on: {m}");
+    }
+    let sdk = vector_sdk::VectorBot::builder()
+        .nsec(config.nsec.clone())
+        .data_dir(config.data_dir.clone())
+        .build()
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let (data_dir, invites) = (config.data_dir.clone(), config.invite_urls.clone());
+    let bot = Bot::new(run::sdk_vector(&sdk), config, db, modules::all());
+    run::join_invites(&bot, &data_dir, &invites).await;
+    run::listen(bot, sdk).await
+}

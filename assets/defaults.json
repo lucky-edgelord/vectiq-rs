@@ -1,0 +1,373 @@
+{
+ "appeals": {
+  "channel": "",
+  "cooldown_days": 7,
+  "max_chars": 1000,
+  "min_chars": 5,
+  "questions": [
+   "What happened? Tell us in your own words.",
+   "Why should the ban be lifted?",
+   "Is there anything else the moderators should know?"
+  ],
+  "votes_needed": 2
+ },
+ "backup": {
+  "dir": "",
+  "every_hours": 24,
+  "include_pictures": true,
+  "keep_automatic": 14,
+  "keep_manual": 20
+ },
+ "communities": [],
+ "dashboard": {
+  "base_url": "http://localhost:8090",
+  "code_minutes": 10,
+  "host": "127.0.0.1",
+  "port": 8090,
+  "session_days": 7,
+  "vector_code_login": true
+ },
+ "economy": {
+  "currency_name": "coins",
+  "currency_symbol": "🪙",
+  "daily_amount": 200,
+  "daily_streak_bonus": 25,
+  "daily_streak_cap": 10,
+  "message_reward": 0,
+  "start_balance": 100,
+  "work_cooldown_minutes": 30,
+  "work_max": 120,
+  "work_min": 40
+ },
+ "events": {
+  "attendee_roles": false,
+  "banner_image": true,
+  "calendar_image": true,
+  "channel": "announcements",
+  "default_minutes": 60,
+  "dm_reminders": true,
+  "max_per_community": 200,
+  "reminders": [
+   60,
+   15
+  ],
+  "timezone": "UTC",
+  "week_starts": "monday",
+  "who_can_create": "staff"
+ },
+ "games": {
+  "allow_unverified": false,
+  "draw_coins": 10,
+  "idle_timeout_seconds": 300,
+  "join_when": "opened",
+  "slots_max_bet": 1000,
+  "trivia_coins_per_point": 10,
+  "winner_coins": 50
+ },
+ "giveaways": {
+  "max_winners": 10,
+  "min_minutes": 1
+ },
+ "imageguard": {
+  "action": "delete",
+  "allow_channels": [],
+  "blocklist": true,
+  "detector": "off",
+  "exempt_channels": [],
+  "exempt_roles": [],
+  "http": {
+   "header": "",
+   "header_env": "",
+   "score_field": "score",
+   "url": ""
+  },
+  "match_distance": 6,
+  "max_mb": 15,
+  "nsfw_detector": {
+   "count_sexy": false,
+   "model_path": ""
+  },
+  "remember": true,
+  "sightengine": {
+   "models": "nudity-2.1",
+   "secret_env": "SIGHTENGINE_SECRET",
+   "strict": false,
+   "user_env": "SIGHTENGINE_USER"
+  },
+  "threshold": 0.7,
+  "timeout_minutes": 10
+ },
+ "leveling": {
+  "announce": true,
+  "announce_channel": "",
+  "cards": true,
+  "cooldown_seconds": 60,
+  "no_xp_channels": [],
+  "rewards": {},
+  "xp_max": 25,
+  "xp_min": 15
+ },
+ "linksafety": {
+  "action": "delete",
+  "allow": [],
+  "block": [],
+  "exempt_channels": [],
+  "exempt_roles": [],
+  "lists": [
+   "https://big.oisd.nl/domainswild2"
+  ],
+  "nsfw": false,
+  "refresh_hours": 24,
+  "safe_browsing_key_env": "",
+  "timeout_minutes": 10
+ },
+ "marketplace": {
+  "allow_code": false,
+  "branch": "main",
+  "repo": "lucky-edgelord/aio-marketplace"
+ },
+ "mcp": {
+  "host": "127.0.0.1",
+  "path": "/mcp",
+  "port": 8770,
+  "read_only": false,
+  "token_env": "VECTIQ_MCP_TOKEN"
+ },
+ "moderation": {
+  "log_channel": "",
+  "mute_max_days": 28,
+  "warn_action": "timeout",
+  "warn_action_minutes": 60,
+  "warn_threshold": 3
+ },
+ "modules": {
+  "appeals": true,
+  "dashboard": false,
+  "economy": true,
+  "events": true,
+  "games": true,
+  "giveaways": true,
+  "imageguard": false,
+  "leveling": true,
+  "linksafety": false,
+  "mcp": false,
+  "moderation": true,
+  "music": false,
+  "notifications": false,
+  "onboarding": true,
+  "roles": true,
+  "securitycam": false,
+  "sentire": false,
+  "sentire_official": false,
+  "tickets": true,
+  "utility": true,
+  "verification": true,
+  "webhooks": true,
+  "welcome": true
+ },
+ "music": {
+  "allow_playlists": true,
+  "announce": true,
+  "cards": true,
+  "controls": true,
+  "cookies_file": "",
+  "default_volume": 80,
+  "dj_role": "DJ",
+  "ffmpeg": "ffmpeg",
+  "leave_when_alone_seconds": 60,
+  "leave_when_idle_seconds": 300,
+  "max_playlist": 100,
+  "max_queue": 500,
+  "max_track_minutes": 0,
+  "max_volume": 150,
+  "search": "ytsearch",
+  "stay_247": false,
+  "vote_skip_ratio": 0.5
+ },
+ "notifications": {
+  "channel": "announcements",
+  "check_minutes": 5,
+  "feeds": [],
+  "max_per_check": 3,
+  "messages": {},
+  "twitch": {
+   "client_id_env": "TWITCH_CLIENT_ID",
+   "client_secret_env": "TWITCH_CLIENT_SECRET"
+  }
+ },
+ "onboarding": {
+  "channel": "",
+  "done_message": "{mention} you're all set. Enjoy {community}!",
+  "log_channel": "",
+  "prompt": "Welcome! Pick your roles below, then say hi.",
+  "required": false,
+  "role_menu": {
+   "🎨": "Artist",
+   "🎮": "Gamer",
+   "💻": "Dev"
+  },
+  "rules": [
+   "Be kind and respectful.",
+   "No spam, scams or adult content.",
+   "Keep topics in the right channels.",
+   "Listen to the moderators."
+  ],
+  "rules_emoji": "✅",
+  "rules_title": "Community rules",
+  "steps": [
+   "verify",
+   "pick_roles"
+  ],
+  "title": "Pick your interests",
+  "tutorial": [
+   "Say hi in the general channel and introduce yourself.",
+   "Browse the channel list: each channel has a topic that says what belongs there.",
+   "Type !help in any channel to see what the bot can do.",
+   "Need a hand? Open a ticket or ask a moderator."
+  ],
+  "tutorial_title": "Welcome tour"
+ },
+ "owners": [],
+ "plugins": {
+  "allow_install": false,
+  "dirs": [
+   "modules"
+  ]
+ },
+ "prefix": "!",
+ "profile": {
+  "about": "",
+  "avatar": "",
+  "name": ""
+ },
+ "securitycam": {
+  "channel": "",
+  "dashboard_feed": true,
+  "feed_size": 300,
+  "ignore_channels": [],
+  "include_bots": false
+ },
+ "sentire": {
+  "arm": {
+   "ban": false,
+   "delete": false,
+   "kick": false,
+   "raid": false,
+   "warn": false
+  },
+  "banned_words": [],
+  "binary": "",
+  "blocked_links": [],
+  "communities": [],
+  "config_file": "",
+  "extra": {},
+  "ladder": {
+   "ban_at": 48,
+   "decay_half_life_hours": 168,
+   "kick_at": 36,
+   "warn_at": 1
+  },
+  "link_gravity": "serious",
+  "log_lines": 300,
+  "mass_tagging": {
+   "enabled": true,
+   "gravity": "serious",
+   "times": 15
+  },
+  "mod_channel": "",
+  "name": "Sentire",
+  "poll_secs": 120,
+  "raid": {
+   "min_confidence": 75,
+   "response": "kick",
+   "tripwire_accounts": 5,
+   "tripwire_secs": 30
+  },
+  "rate": {
+   "enabled": true,
+   "gravity": "minor",
+   "messages": 10,
+   "per_secs": 60
+  },
+  "repetition": {
+   "enabled": true,
+   "gravity": "minor",
+   "times": 4
+  },
+  "vision": {
+   "allow_remote": false,
+   "api_key_env": "",
+   "base_url": "http://127.0.0.1:8080/v1",
+   "enabled": false,
+   "model": "llava",
+   "provider": "openai",
+   "video": true
+  },
+  "word_gravity": "grave"
+ },
+ "sentire_official": {
+  "ban": false,
+  "delete": true,
+  "kick": false,
+  "role": "Sentire"
+ },
+ "tickets": {
+  "category": "",
+  "close_emoji": "🔒",
+  "log_channel": "",
+  "max_open_per_user": 2,
+  "support_role": "",
+  "transcripts": true
+ },
+ "updates": {
+  "auto_install": false,
+  "check": true,
+  "every_hours": 12,
+  "notify": true,
+  "repo": "lucky-edgelord/aio-vector-bot",
+  "restart": true
+ },
+ "verification": {
+  "adult_role": "",
+  "captcha": {
+   "provider": "Cloudflare Turnstile",
+   "script_url": "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
+   "secret_key_env": "CAPTCHA_SECRET",
+   "site_key": "",
+   "verify_url": "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+  },
+  "channel": "",
+  "device_check": true,
+  "device_check_days": 30,
+  "gate": "off",
+  "invite_to": "",
+  "link_minutes": 10,
+  "log_channel": "",
+  "max_attempts": 3,
+  "min_age": 0,
+  "mode": "question",
+  "on_duplicate": "refuse",
+  "public_url": "",
+  "role": "Verified",
+  "softban_escalate": 3,
+  "spam_kick": 3
+ },
+ "webhooks": {
+  "hooks": [],
+  "server": {
+   "admin_key_env": "WEBHOOKS_ADMIN_KEY",
+   "base_url": "http://localhost:8080",
+   "enabled": false,
+   "host": "0.0.0.0",
+   "port": 8080
+  }
+ },
+ "welcome": {
+  "channel": "",
+  "dm_message": "",
+  "enabled": true,
+  "leave_channel": "",
+  "leave_message": "{name} has left {community}.",
+  "message": "Welcome to {community}, {mention}! You are member #{count}."
+ }
+}

@@ -1,0 +1,47 @@
+# Vectiq (Rust)
+
+Vectiq is the all-in-one community bot for [Vector](https://vectorapp.io): moderation, ban appeals, onboarding, leveling, economy, tickets, a web dashboard and more. This is its Rust version, built straight on the Vector SDK's Rust core (`vector_sdk`), with no Python underneath.
+
+It is a drop-in replacement for [the Python Vectiq](https://github.com/lucky-edgelord/aio-vector-bot): it reads the **same `config.yaml`**, the **same `.env`** and opens the **same `data/vectiq.db`**, so you can stop one and start the other without losing settings, cases, levels or balances.
+
+> **Status: early.** The core is in place; the modules are being ported one by one. See [docs/porting.md](docs/porting.md) for what works today. Until a module you rely on is ported, keep running the Python bot.
+
+## Run it
+
+```sh
+cargo build --release
+# in the folder with your config.yaml and .env (VECTOR_NSEC=nsec1...)
+./target/release/vectiq
+```
+
+| Option | What it does |
+| --- | --- |
+| `--config PATH` | The config file (default `$VECTIQ_CONFIG`, then `config.yaml`) |
+| `--check` | Check the config and the database, then exit |
+| `--version` | Print the version |
+
+Environment variables, as in the Python bot: `VECTOR_NSEC` (the bot's key), `VECTIQ_DATA_DIR` (default `data`), `VECTIQ_DB`, `VECTIQ_CONFIG`, `VECTIQ_INVITE_URLS` (communities to join once), `VECTIQ_DASHBOARD_HOST`. Logging: `VECTIQ_LOG=debug`.
+
+Switching from the Python bot: stop it, point this one at the same folder, start it. Don't run both with the same key at the same time.
+
+## Commands so far
+
+| Module | Commands |
+| --- | --- |
+| Core | `ping` `about` `help [command]` `modules` `stats` |
+
+## Develop
+
+```sh
+cargo test                       # unit and integration tests, no network needed
+cargo clippy --all-targets -- -D warnings
+cargo fmt
+```
+
+Modules talk to Vector through the `Vector` trait (`src/vector.rs`). Tests use its `Fake`, which records every message, reaction, ban and role change, so a module is tested end to end without a network. See [AGENTS.md](AGENTS.md) for the rules.
+
+The config defaults and database migrations come from the Python bot (`tools/export_python_assets.py`) so the two never drift apart.
+
+## License
+
+MIT

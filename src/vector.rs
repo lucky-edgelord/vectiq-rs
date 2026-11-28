@@ -1,0 +1,467 @@
+//! What Vectiq needs from Vector, as a trait. [`Sdk`] is the real thing (the `vector_sdk` crate); [`Fake`] records
+//! everything in memory so every module can be tested without a network.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+
+/// Community permission bits (the same numbers as `vector_sdk::Permissions`).
+pub mod perm {
+    pub const MANAGE_ROLES: u64 = 1 << 0;
+    pub const MANAGE_CHANNELS: u64 = 1 << 1;
+    pub const MANAGE_COMMUNITY: u64 = 1 << 2;
+    pub const KICK: u64 = 1 << 3;
+    pub const BAN: u64 = 1 << 4;
+    pub const MANAGE_MESSAGES: u64 = 1 << 5;
+    pub const CREATE_INVITE: u64 = 1 << 6;
+    pub const VIEW_AUDIT_LOG: u64 = 1 << 8;
+    pub const MENTION_EVERYONE: u64 = 1 << 9;
+    pub const PIN_MESSAGES: u64 = 1 << 11;
+    pub const MODERATE_MEMBERS: u64 = 1 << 26;
+    pub const MANAGE_NICKNAMES: u64 = 1 << 28;
+
+    /// The name Python Vectiq shows in "You are missing … permission(s)".
+    pub fn name(bit: u64) -> &'static str {
+        match bit {
+            MANAGE_ROLES => "Manage Roles",
+            MANAGE_CHANNELS => "Manage Channels",
+            MANAGE_COMMUNITY => "Manage Server",
+            KICK => "Kick Members",
+            BAN => "Ban Members",
+            MANAGE_MESSAGES => "Manage Messages",
+            CREATE_INVITE => "Create Invite",
+            VIEW_AUDIT_LOG => "View Audit Log",
+            MENTION_EVERYONE => "Mention Everyone",
+            PIN_MESSAGES => "Pin Messages",
+            MODERATE_MEMBERS => "Moderate Members",
+            MANAGE_NICKNAMES => "Manage Nicknames",
+            _ => "Administrator",
+        }
+    }
+}
+
+/// A message as Vectiq sees it, from a DM or a community channel.
+#[derive(Clone, Debug, Default)]
+pub struct Incoming {
+    pub id: String,
+    /// Where to answer: the channel id, or the other person's npub for a DM.
+    pub chat_id: String,
+    /// The community, for a channel message.
+    pub community_id: Option<String>,
+    pub author: String,
+    pub text: String,
+    pub mine: bool,
+    pub at: u64,
+    pub attachments: Vec<String>,
+}
+
+impl Incoming {
+    pub fn is_dm(&self) -> bool {
+        self.community_id.is_none()
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChannelInfo {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RoleInfo {
+    pub id: String,
+    pub name: String,
+}
+
+#[async_trait]
+pub trait Vector: Send + Sync {
+    fn npub(&self) -> String;
+    async fn send(&self, chat_id: &str, text: &str) -> anyhow::Result<String>;
+    async fn reply(&self, chat_id: &str, message_id: &str, text: &str) -> anyhow::Result<String>;
+    async fn dm(&self, npub: &str, text: &str) -> anyhow::Result<String>;
+    async fn react(&self, chat_id: &str, message_id: &str, emoji: &str) -> anyhow::Result<()>;
+    async fn edit(&self, chat_id: &str, message_id: &str, text: &str) -> anyhow::Result<()>;
+    async fn delete(&self, chat_id: &str, message_id: &str) -> anyhow::Result<()>;
+    async fn send_bytes(&self, chat_id: &str, bytes: Vec<u8>, filename: &str, caption: &str) -> anyhow::Result<String>;
+
+    async fn communities(&self) -> Vec<String>;
+    async fn community_name(&self, community_id: &str) -> String;
+    async fn channels(&self, community_id: &str) -> Vec<ChannelInfo>;
+    async fn roles(&self, community_id: &str) -> Vec<RoleInfo>;
+    async fn members(&self, community_id: &str) -> Vec<String>;
+    async fn member_roles(&self, community_id: &str, npub: &str) -> Vec<String>;
+    async fn display_name(&self, npub: &str) -> String;
+
+    fn is_owner(&self, community_id: &str, npub: &str) -> bool;
+    fn is_admin(&self, community_id: &str, npub: &str) -> bool;
+    fn can(&self, community_id: &str, npub: &str, permission: u64) -> bool;
+    fn is_banned(&self, community_id: &str, npub: &str) -> bool;
+
+    async fn ban(&self, community_id: &str, npub: &str) -> anyhow::Result<()>;
+    async fn unban(&self, community_id: &str, npub: &str) -> anyhow::Result<()>;
+    async fn kick(&self, community_id: &str, npub: &str) -> anyhow::Result<()>;
+    async fn timeout(&self, community_id: &str, npub: &str, seconds: u64) -> anyhow::Result<()>;
+    async fn untimeout(&self, community_id: &str, npub: &str) -> anyhow::Result<()>;
+    async fn add_role(&self, community_id: &str, npub: &str, role_id: &str) -> anyhow::Result<()>;
+    async fn remove_role(&self, community_id: &str, npub: &str, role_id: &str) -> anyhow::Result<()>;
+    async fn create_role(&self, community_id: &str, name: &str) -> anyhow::Result<RoleInfo>;
+    async fn join(&self, invite_url: &str) -> anyhow::Result<String>;
+}
+
+// ------------------------------------------------------------------------------------------- the real thing
+
+pub struct Sdk {
+    pub bot: vector_sdk::VectorBot,
+}
+
+fn err(e: vector_sdk::Error) -> anyhow::Error {
+    anyhow::anyhow!("{e}")
+}
+
+#[async_trait]
+impl Vector for Sdk {
+    fn npub(&self) -> String {
+        self.bot.npub().to_string()
+    }
+    async fn send(&self, chat_id: &str, text: &str) -> anyhow::Result<String> {
+        self.bot.channel(chat_id).send(text).await.map_err(err)
+    }
+    async fn reply(&self, chat_id: &str, message_id: &str, text: &str) -> anyhow::Result<String> {
+        self.bot.channel(chat_id).reply(message_id, text).await.map_err(err)
+    }
+    async fn dm(&self, npub: &str, text: &str) -> anyhow::Result<String> {
+        self.bot.dm(npub).send(text).await.map_err(err)
+    }
+    async fn react(&self, chat_id: &str, message_id: &str, emoji: &str) -> anyhow::Result<()> {
+        self.bot.channel(chat_id).react(message_id, emoji).await.map_err(err)
+    }
+    async fn edit(&self, chat_id: &str, message_id: &str, text: &str) -> anyhow::Result<()> {
+        self.bot.channel(chat_id).edit(message_id, text).await.map_err(err)
+    }
+    async fn delete(&self, chat_id: &str, message_id: &str) -> anyhow::Result<()> {
+        self.bot.channel(chat_id).delete(message_id).await.map_err(err)
+    }
+    async fn send_bytes(&self, chat_id: &str, bytes: Vec<u8>, filename: &str, caption: &str) -> anyhow::Result<String> {
+        let mut opts = vector_sdk::PostOptions::default();
+        if !caption.is_empty() {
+            opts = opts.caption(caption);
+        }
+        self.bot.channel(chat_id).send_bytes(bytes, filename, opts).await.map_err(err)
+    }
+    async fn communities(&self) -> Vec<String> {
+        self.bot.communities().await.iter().map(|c| c.id().to_string()).collect()
+    }
+    async fn community_name(&self, community_id: &str) -> String {
+        self.bot.community(community_id).name().await
+    }
+    async fn channels(&self, community_id: &str) -> Vec<ChannelInfo> {
+        self.bot
+            .community(community_id)
+            .channels()
+            .await
+            .into_iter()
+            .map(|c| ChannelInfo { id: c.id().to_string(), name: c.name().to_string() })
+            .collect()
+    }
+    async fn roles(&self, community_id: &str) -> Vec<RoleInfo> {
+        self.bot
+            .community(community_id)
+            .roles()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| RoleInfo { id: r.role_id, name: r.name })
+            .collect()
+    }
+    async fn members(&self, community_id: &str) -> Vec<String> {
+        self.bot.community(community_id).members().await.iter().map(|m| m.npub().to_string()).collect()
+    }
+    async fn member_roles(&self, community_id: &str, npub: &str) -> Vec<String> {
+        self.bot
+            .community(community_id)
+            .member(npub)
+            .roles()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| r.role_id)
+            .collect()
+    }
+    async fn display_name(&self, npub: &str) -> String {
+        match self.bot.cached_profile(npub).await {
+            Some(p) if !p.display_name.is_empty() => p.display_name,
+            Some(p) if !p.name.is_empty() => p.name,
+            _ => crate::embed::short(npub),
+        }
+    }
+    fn is_owner(&self, community_id: &str, npub: &str) -> bool {
+        self.bot.community(community_id).member(npub).is_owner()
+    }
+    fn is_admin(&self, community_id: &str, npub: &str) -> bool {
+        self.bot.community(community_id).member(npub).is_admin()
+    }
+    fn can(&self, community_id: &str, npub: &str, permission: u64) -> bool {
+        self.bot.community(community_id).member(npub).can(permission)
+    }
+    fn is_banned(&self, community_id: &str, npub: &str) -> bool {
+        self.bot.community(community_id).member(npub).is_banned()
+    }
+    async fn ban(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).member(npub).ban().await.map_err(err)
+    }
+    async fn unban(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).member(npub).unban().await.map_err(err)
+    }
+    async fn kick(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).member(npub).kick().await.map_err(err)
+    }
+    async fn timeout(&self, community_id: &str, npub: &str, seconds: u64) -> anyhow::Result<()> {
+        self.bot
+            .community(community_id)
+            .member(npub)
+            .timeout(std::time::Duration::from_secs(seconds))
+            .await
+            .map_err(err)
+    }
+    async fn untimeout(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).member(npub).remove_timeout().await.map_err(err)
+    }
+    async fn add_role(&self, community_id: &str, npub: &str, role_id: &str) -> anyhow::Result<()> {
+        let c = self.bot.community(community_id);
+        c.member(npub).add_role(&c.role(role_id)).await.map_err(err)
+    }
+    async fn remove_role(&self, community_id: &str, npub: &str, role_id: &str) -> anyhow::Result<()> {
+        let c = self.bot.community(community_id);
+        c.member(npub).remove_role(&c.role(role_id)).await.map_err(err)
+    }
+    async fn create_role(&self, community_id: &str, name: &str) -> anyhow::Result<RoleInfo> {
+        let r = self.bot.community(community_id).create_role(vector_sdk::RoleSpec::new(name)).await.map_err(err)?;
+        Ok(RoleInfo { id: r.id().to_string(), name: name.to_string() })
+    }
+    async fn join(&self, invite_url: &str) -> anyhow::Result<String> {
+        Ok(self.bot.join(invite_url).await.map_err(err)?.id().to_string())
+    }
+}
+
+// ------------------------------------------------------------------------------------------- the fake, for tests
+
+/// One thing the fake was asked to do, in order.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Sent {
+    Message { chat: String, text: String, id: String },
+    Dm { to: String, text: String },
+    React { chat: String, message: String, emoji: String },
+    Edit { chat: String, message: String, text: String },
+    Delete { chat: String, message: String },
+    File { chat: String, filename: String, caption: String, bytes: usize },
+    Ban(String),
+    Unban(String),
+    Kick(String),
+    Timeout(String, u64),
+    Untimeout(String),
+    AddRole(String, String),
+    RemoveRole(String, String),
+}
+
+#[derive(Default)]
+pub struct FakeState {
+    pub sent: Vec<Sent>,
+    pub owners: HashMap<String, String>,
+    pub admins: HashSet<String>,
+    pub perms: HashMap<String, u64>,
+    pub banned: HashSet<String>,
+    pub members: Vec<String>,
+    pub channels: Vec<ChannelInfo>,
+    pub roles: Vec<RoleInfo>,
+    pub member_roles: HashMap<String, Vec<String>>,
+    pub names: HashMap<String, String>,
+    pub fail_dm: HashSet<String>,
+    next: u64,
+}
+
+/// An in-memory community "g1" with a channel "c1".
+pub struct Fake {
+    pub me: String,
+    pub state: Mutex<FakeState>,
+}
+
+impl Default for Fake {
+    fn default() -> Self {
+        let fake = Fake { me: "npubBot".into(), state: Mutex::new(FakeState::default()) };
+        {
+            let mut s = fake.state.lock().unwrap();
+            s.channels = vec![ChannelInfo { id: "c1".into(), name: "general".into() }];
+        }
+        fake
+    }
+}
+
+impl Fake {
+    pub fn with<R>(&self, f: impl FnOnce(&mut FakeState) -> R) -> R {
+        f(&mut self.state.lock().unwrap())
+    }
+    pub fn sent(&self) -> Vec<Sent> {
+        self.with(|s| s.sent.clone())
+    }
+    /// The texts sent to channels (not DMs), in order.
+    pub fn texts(&self) -> Vec<String> {
+        self.sent()
+            .into_iter()
+            .filter_map(|s| if let Sent::Message { text, .. } = s { Some(text) } else { None })
+            .collect()
+    }
+    pub fn dms(&self, to: &str) -> Vec<String> {
+        self.sent()
+            .into_iter()
+            .filter_map(|s| match s {
+                Sent::Dm { to: t, text } if t == to => Some(text),
+                _ => None,
+            })
+            .collect()
+    }
+    pub fn last(&self) -> String {
+        self.texts().pop().unwrap_or_default()
+    }
+    pub fn clear(&self) {
+        self.with(|s| s.sent.clear());
+    }
+    fn id(&self) -> String {
+        self.with(|s| {
+            s.next += 1;
+            format!("m{}", s.next)
+        })
+    }
+}
+
+#[async_trait]
+impl Vector for Fake {
+    fn npub(&self) -> String {
+        self.me.clone()
+    }
+    async fn send(&self, chat_id: &str, text: &str) -> anyhow::Result<String> {
+        let id = self.id();
+        self.with(|s| s.sent.push(Sent::Message { chat: chat_id.into(), text: text.into(), id: id.clone() }));
+        Ok(id)
+    }
+    async fn reply(&self, chat_id: &str, _message_id: &str, text: &str) -> anyhow::Result<String> {
+        self.send(chat_id, text).await
+    }
+    async fn dm(&self, npub: &str, text: &str) -> anyhow::Result<String> {
+        if self.with(|s| s.fail_dm.contains(npub)) {
+            anyhow::bail!("DMs closed");
+        }
+        self.with(|s| s.sent.push(Sent::Dm { to: npub.into(), text: text.into() }));
+        Ok(self.id())
+    }
+    async fn react(&self, chat_id: &str, message_id: &str, emoji: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.sent.push(Sent::React { chat: chat_id.into(), message: message_id.into(), emoji: emoji.into() })
+        });
+        Ok(())
+    }
+    async fn edit(&self, chat_id: &str, message_id: &str, text: &str) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::Edit { chat: chat_id.into(), message: message_id.into(), text: text.into() }));
+        Ok(())
+    }
+    async fn delete(&self, chat_id: &str, message_id: &str) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::Delete { chat: chat_id.into(), message: message_id.into() }));
+        Ok(())
+    }
+    async fn send_bytes(&self, chat_id: &str, bytes: Vec<u8>, filename: &str, caption: &str) -> anyhow::Result<String> {
+        self.with(|s| {
+            s.sent.push(Sent::File {
+                chat: chat_id.into(),
+                filename: filename.into(),
+                caption: caption.into(),
+                bytes: bytes.len(),
+            })
+        });
+        Ok(self.id())
+    }
+    async fn communities(&self) -> Vec<String> {
+        vec!["g1".into()]
+    }
+    async fn community_name(&self, _community_id: &str) -> String {
+        "Test".into()
+    }
+    async fn channels(&self, _community_id: &str) -> Vec<ChannelInfo> {
+        self.with(|s| s.channels.clone())
+    }
+    async fn roles(&self, _community_id: &str) -> Vec<RoleInfo> {
+        self.with(|s| s.roles.clone())
+    }
+    async fn members(&self, _community_id: &str) -> Vec<String> {
+        self.with(|s| s.members.clone())
+    }
+    async fn member_roles(&self, _community_id: &str, npub: &str) -> Vec<String> {
+        self.with(|s| s.member_roles.get(npub).cloned().unwrap_or_default())
+    }
+    async fn display_name(&self, npub: &str) -> String {
+        self.with(|s| s.names.get(npub).cloned()).unwrap_or_else(|| crate::embed::short(npub))
+    }
+    fn is_owner(&self, community_id: &str, npub: &str) -> bool {
+        self.with(|s| s.owners.get(community_id).is_some_and(|o| o == npub))
+    }
+    fn is_admin(&self, community_id: &str, npub: &str) -> bool {
+        self.is_owner(community_id, npub) || self.with(|s| s.admins.contains(npub))
+    }
+    fn can(&self, _community_id: &str, npub: &str, permission: u64) -> bool {
+        self.with(|s| s.perms.get(npub).is_some_and(|p| p & permission == permission))
+    }
+    fn is_banned(&self, _community_id: &str, npub: &str) -> bool {
+        self.with(|s| s.banned.contains(npub))
+    }
+    async fn ban(&self, _c: &str, npub: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.banned.insert(npub.into());
+            s.members.retain(|m| m != npub);
+            s.sent.push(Sent::Ban(npub.into()));
+        });
+        Ok(())
+    }
+    async fn unban(&self, _c: &str, npub: &str) -> anyhow::Result<()> {
+        if !self.with(|s| s.banned.remove(npub)) {
+            anyhow::bail!("{} is not banned", crate::embed::short(npub));
+        }
+        self.with(|s| s.sent.push(Sent::Unban(npub.into())));
+        Ok(())
+    }
+    async fn kick(&self, _c: &str, npub: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.members.retain(|m| m != npub);
+            s.sent.push(Sent::Kick(npub.into()));
+        });
+        Ok(())
+    }
+    async fn timeout(&self, _c: &str, npub: &str, seconds: u64) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::Timeout(npub.into(), seconds)));
+        Ok(())
+    }
+    async fn untimeout(&self, _c: &str, npub: &str) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::Untimeout(npub.into())));
+        Ok(())
+    }
+    async fn add_role(&self, _c: &str, npub: &str, role_id: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.member_roles.entry(npub.into()).or_default().push(role_id.into());
+            s.sent.push(Sent::AddRole(npub.into(), role_id.into()));
+        });
+        Ok(())
+    }
+    async fn remove_role(&self, _c: &str, npub: &str, role_id: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            if let Some(r) = s.member_roles.get_mut(npub) {
+                r.retain(|x| x != role_id);
+            }
+            s.sent.push(Sent::RemoveRole(npub.into(), role_id.into()));
+        });
+        Ok(())
+    }
+    async fn create_role(&self, _c: &str, name: &str) -> anyhow::Result<RoleInfo> {
+        let role = RoleInfo { id: format!("r-{}", name.to_lowercase()), name: name.into() };
+        self.with(|s| s.roles.push(role.clone()));
+        Ok(role)
+    }
+    async fn join(&self, _invite_url: &str) -> anyhow::Result<String> {
+        Ok("g1".into())
+    }
+}
