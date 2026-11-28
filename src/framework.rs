@@ -380,14 +380,54 @@ impl Ctx {
 pub enum Event {
     Ready,
     Message(Incoming),
-    Reaction { chat_id: String, community_id: Option<String>, message_id: String, emoji: String, by: String },
-    ReactionRemoved { chat_id: String, community_id: Option<String>, message_id: String, by: String },
-    MemberJoin { community_id: String, npub: String, channel_id: String },
-    MemberLeave { community_id: String, npub: String },
-    MemberBanned { community_id: String, npub: String, by: Option<String> },
-    MemberUnbanned { community_id: String, npub: String },
-    Edit { chat_id: String, message_id: String, text: String },
-    Delete { chat_id: String, message_id: String, by: Option<String> },
+    Reaction {
+        chat_id: String,
+        community_id: Option<String>,
+        message_id: String,
+        emoji: String,
+        by: String,
+    },
+    /// `still`: the emojis `by` still has on that message (the SDK says who withdrew, not which one).
+    ReactionRemoved {
+        chat_id: String,
+        community_id: Option<String>,
+        message_id: String,
+        by: String,
+        still: Vec<String>,
+    },
+    MemberJoin {
+        community_id: String,
+        npub: String,
+        channel_id: String,
+    },
+    MemberLeave {
+        community_id: String,
+        npub: String,
+    },
+    MemberBanned {
+        community_id: String,
+        npub: String,
+        by: Option<String>,
+    },
+    MemberUnbanned {
+        community_id: String,
+        npub: String,
+    },
+    /// Vectiq's own: someone passed verification (onboarding moves on).
+    Verified {
+        community_id: String,
+        npub: String,
+    },
+    Edit {
+        chat_id: String,
+        message_id: String,
+        text: String,
+    },
+    Delete {
+        chat_id: String,
+        message_id: String,
+        by: Option<String>,
+    },
 }
 
 /// A feature of the bot: its commands, and what it does when things happen.

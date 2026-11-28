@@ -32,6 +32,10 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Moderation | `warn` `warnings` `delwarn` `clearwarns` `timeout` `untimeout` `kick` `ban` `softban` `tempban` `unban` `bans` `unbanall` `case` `history` `modlog` `purge` `lock` `unlock` `slowmode` |
 | Ban appeals | `appeal` (by DM, or sent automatically on ban) `appeals` `appealvote` |
 | Command limits | `limit <command or module> <roles>` `limit clear` `limits` |
+| Welcome | `testwelcome` |
+| Role menus | `rolemenu create <title> \| 🎮=Gamer` `rolemenu list` `rolemenu delete` |
+| Onboarding | `agree` `tutorial` `onboarding` |
+| Verification | `verify [answer]` `forceverify` `unverify` `adult` `verification` `verification reset` |
 
 ## Develop
 
