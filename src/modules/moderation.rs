@@ -122,8 +122,13 @@ fn cant_act_on(ctx: &Ctx, gid: &str, target: &str) -> Option<&'static str> {
 
 /// Apply `moderation.warn_action` when a member reaches the warning threshold.
 async fn escalate(ctx: &Ctx, gid: &str, uid: &str, count: i64) -> anyhow::Result<()> {
+    escalate_in(&ctx.bot, gid, &ctx.msg.chat_id, uid, count, ctx.author()).await
+}
+
+/// [`escalate`] for code without a command: link safety, image guard. The outcome is said in `chat`.
+pub async fn escalate_in(b: &Bot, gid: &str, chat: &str, uid: &str, count: i64, by: &str) -> anyhow::Result<()> {
     let (limit, action, minutes) = {
-        let c = ctx.bot.config();
+        let c = b.config();
         (
             c.i64("moderation.warn_threshold", 3),
             c.str("moderation.warn_action", "none"),
@@ -133,27 +138,26 @@ async fn escalate(ctx: &Ctx, gid: &str, uid: &str, count: i64) -> anyhow::Result
     if action == "none" || limit <= 0 || count < limit || count % limit != 0 {
         return Ok(());
     }
-    let b = &ctx.bot;
     let why = format!("{count} warnings");
     let done = match action.as_str() {
         "timeout" => match b.vector.timeout(gid, uid, (minutes * 60) as u64).await {
-            Ok(()) => record(b, gid, uid, ctx.author(), "timeout", &why, Some(now() + minutes * 60)).await.map(|_| ()),
+            Ok(()) => record(b, gid, uid, by, "timeout", &why, Some(now() + minutes * 60)).await.map(|_| ()),
             Err(e) => Err(e),
         },
         "kick" => match b.vector.kick(gid, uid).await {
-            Ok(()) => record(b, gid, uid, ctx.author(), "kick", &why, None).await.map(|_| ()),
+            Ok(()) => record(b, gid, uid, by, "kick", &why, None).await.map(|_| ()),
             Err(e) => Err(e),
         },
         "ban" => match b.vector.ban(gid, uid).await {
-            Ok(()) => record(b, gid, uid, ctx.author(), "ban", &why, None).await.map(|_| ()),
+            Ok(()) => record(b, gid, uid, by, "ban", &why, None).await.map(|_| ()),
             Err(e) => Err(e),
         },
         _ => return Ok(()),
     };
     let name = b.name_of(uid).await;
     match done {
-        Ok(()) => ctx.send(format!("⚠️ {name} reached {count} warnings: {action}.")).await?,
-        Err(e) => ctx.send(fail(format!("Could not {action} {name}: {e}"))).await?,
+        Ok(()) => b.vector.send(chat, &format!("⚠️ {name} reached {count} warnings: {action}.")).await?,
+        Err(e) => b.vector.send(chat, &fail(format!("Could not {action} {name}: {e}"))).await?,
     };
     Ok(())
 }

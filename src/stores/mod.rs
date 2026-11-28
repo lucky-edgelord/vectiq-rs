@@ -9,6 +9,7 @@ use crate::p;
 pub mod fun;
 pub mod members;
 pub mod moderation;
+pub mod safety;
 
 #[derive(Clone)]
 pub struct Stores {
@@ -25,6 +26,8 @@ pub struct Stores {
     pub levels: fun::Levels,
     pub economy: fun::Economy,
     pub giveaways: fun::Giveaways,
+    pub tickets: safety::Tickets,
+    pub image_blocks: safety::ImageBlocks,
 }
 
 impl Stores {
@@ -42,7 +45,9 @@ impl Stores {
             gate: members::Gate { db: db.clone() },
             levels: fun::Levels { db: db.clone() },
             economy: fun::Economy { db: db.clone() },
-            giveaways: fun::Giveaways { db },
+            giveaways: fun::Giveaways { db: db.clone() },
+            tickets: safety::Tickets { db: db.clone() },
+            image_blocks: safety::ImageBlocks { db },
         }
     }
 }

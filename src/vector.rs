@@ -56,6 +56,31 @@ pub struct Incoming {
     pub mine: bool,
     pub at: u64,
     pub attachments: Vec<String>,
+    /// The attachments themselves, to download with [`Vector::download`].
+    pub files: Vec<File>,
+}
+
+/// An attachment on a received message.
+#[derive(Clone, Debug, Default)]
+pub struct File {
+    pub name: String,
+    pub extension: String,
+    pub size: u64,
+    /// The SDK's handle (real messages).
+    pub sdk: Option<vector_sdk::Attachment>,
+    /// The bytes themselves (tests).
+    pub data: Option<Vec<u8>>,
+}
+
+impl File {
+    pub fn is_picture(&self) -> bool {
+        let ext = if self.extension.is_empty() {
+            self.name.rsplit('.').next().unwrap_or("").to_lowercase()
+        } else {
+            self.extension.trim_start_matches('.').to_lowercase()
+        };
+        matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "heic" | "avif")
+    }
 }
 
 impl Incoming {
@@ -123,6 +148,12 @@ pub trait Vector: Send + Sync {
     async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()>;
     /// Someone's profile picture (at most 2 MB, a few seconds at most), or None.
     async fn avatar(&self, npub: &str) -> Option<Vec<u8>>;
+    /// Make a channel (private ones are readable only by whoever gets [`grant_access`](Self::grant_access)).
+    async fn create_channel(&self, community_id: &str, name: &str, private: bool) -> anyhow::Result<String>;
+    async fn delete_channel(&self, community_id: &str, channel_id: &str) -> anyhow::Result<()>;
+    async fn grant_access(&self, community_id: &str, channel_id: &str, npub: &str) -> anyhow::Result<()>;
+    /// Download and decrypt an attachment.
+    async fn download(&self, file: &File, author: &str) -> anyhow::Result<Vec<u8>>;
 }
 
 // ------------------------------------------------------------------------------------------- the real thing
@@ -289,6 +320,22 @@ impl Vector for Sdk {
         let bytes = client.get(url.as_str()).send().await.ok()?.bytes().await.ok()?;
         (bytes.len() <= 2_000_000).then(|| bytes.to_vec())
     }
+    async fn create_channel(&self, community_id: &str, name: &str, private: bool) -> anyhow::Result<String> {
+        let c = self.bot.community(community_id);
+        if private { c.create_private_channel(name).await } else { c.create_channel(name).await }.map_err(err)
+    }
+    async fn delete_channel(&self, community_id: &str, channel_id: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).delete_channel(channel_id).await.map_err(err)
+    }
+    async fn grant_access(&self, community_id: &str, channel_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).grant_access(channel_id, npub).await.map_err(err)
+    }
+    async fn download(&self, file: &File, author: &str) -> anyhow::Result<Vec<u8>> {
+        match &file.sdk {
+            Some(a) => self.bot.download_attachment_from(a, Some(author)).await.map_err(err),
+            None => anyhow::bail!("no attachment to download"),
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------------------- the fake, for tests
@@ -312,6 +359,9 @@ pub enum Sent {
     ReadOnly { chat: String, on: bool },
     AddRole(String, String),
     RemoveRole(String, String),
+    Channel { name: String, private: bool },
+    DeleteChannel(String),
+    Grant(String, String),
 }
 
 #[derive(Default)]
@@ -548,5 +598,28 @@ impl Vector for Fake {
     }
     async fn avatar(&self, _npub: &str) -> Option<Vec<u8>> {
         None
+    }
+    async fn create_channel(&self, _community_id: &str, name: &str, private: bool) -> anyhow::Result<String> {
+        self.with(|s| {
+            s.next += 1;
+            let id = format!("ch{}", s.next);
+            s.channels.push(ChannelInfo { id: id.clone(), name: name.into() });
+            s.sent.push(Sent::Channel { name: name.into(), private });
+            Ok(id)
+        })
+    }
+    async fn delete_channel(&self, _community_id: &str, channel_id: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.channels.retain(|c| c.id != channel_id);
+            s.sent.push(Sent::DeleteChannel(channel_id.into()));
+        });
+        Ok(())
+    }
+    async fn grant_access(&self, _community_id: &str, channel_id: &str, npub: &str) -> anyhow::Result<()> {
+        self.with(|s| s.sent.push(Sent::Grant(channel_id.into(), npub.into())));
+        Ok(())
+    }
+    async fn download(&self, file: &File, _author: &str) -> anyhow::Result<Vec<u8>> {
+        file.data.clone().ok_or_else(|| anyhow::anyhow!("no data"))
     }
 }

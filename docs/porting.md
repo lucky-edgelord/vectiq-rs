@@ -19,7 +19,11 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Leveling (XP, rank and leaderboard cards drawn in Rust, role rewards) | ✅ |
 | Economy (daily, work, pay, bank, shop, inventory, rich list) | ✅ |
 | Giveaways (🎉 to enter, automatic draw, reroll) | ✅ |
-| Games, tickets | ⏳ |
-| Security cam, updates, restore points, webhooks | ⏳ |
+| Tickets (private channel per ticket, claim, close by 🔒, transcripts) | ✅ |
+| Security cam (echo every channel into one, dashboard feed in memory) | ✅ |
+| Link safety (oisd.nl lists cached in `data/linksafety`, allow/block, Safe Browsing) | ✅ |
+| Image guard (picture blocklist with the same dhash as Python, Sightengine and HTTP detectors) | ✅ (NudeNet and nsfw-detector are Python-only models; `block`/`test` take attached pictures, not replies yet) |
+| Games | ⏳ |
+| Updates, restore points, webhooks | ⏳ |
 | Web dashboard | ⏳ |
 | Marketplace modules (Fable, Kitsune, Quantum, Run code, Visual Novel, …) | ⏳ |

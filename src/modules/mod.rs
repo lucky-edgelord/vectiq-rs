@@ -8,11 +8,15 @@ pub mod appeals;
 pub mod core;
 pub mod economy;
 pub mod giveaways;
+pub mod imageguard;
 pub mod leveling;
 pub mod limits;
+pub mod linksafety;
 pub mod moderation;
 pub mod onboarding;
 pub mod roles;
+pub mod securitycam;
+pub mod tickets;
 pub mod utility;
 pub mod verification;
 pub mod welcome;
@@ -32,5 +36,9 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         leveling::module(),
         economy::module(),
         giveaways::module(),
+        tickets::module(),
+        securitycam::module(),
+        linksafety::module(),
+        imageguard::module(),
     ]
 }

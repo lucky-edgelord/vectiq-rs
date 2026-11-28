@@ -31,7 +31,7 @@ impl Module for Demo {
                 ctx.send("shh").await?;
                 Ok(())
             }),
-            Command::new("tickets").help("Tickets.").sub(Command::new("list").help("List them.").run(
+            Command::new("widgets").help("Widgets.").sub(Command::new("list").help("List them.").run(
                 |ctx: Ctx| async move {
                     ctx.send(format!("page {}", ctx.arg(0).unwrap_or("1"))).await?;
                     Ok(())
@@ -101,10 +101,10 @@ async fn usage_and_unexpected_errors() {
 #[tokio::test]
 async fn groups_subcommands_and_clashes() {
     let (bot, fake) = rig(with_demo(), "modules: {demo: true}").await;
-    bot.dispatch(say(MEMBER, "!tickets list 3")).await;
+    bot.dispatch(say(MEMBER, "!widgets list 3")).await;
     assert_eq!(fake.last(), "page 3");
-    bot.dispatch(say(MEMBER, "!TICKETS")).await;
-    assert!(fake.last().contains("!tickets list") && fake.last().contains("List them."));
+    bot.dispatch(say(MEMBER, "!WIDGETS")).await;
+    assert!(fake.last().contains("!widgets list") && fake.last().contains("List them."));
     // Demo's `ping` clashes with Core's and is skipped, so core still answers
     bot.dispatch(say(MEMBER, "!ping")).await;
     assert_eq!(fake.last(), "🏓 pong");
@@ -126,8 +126,8 @@ async fn help_lists_by_module_and_explains_one_command() {
     assert!(h.contains("**Demo**") && h.contains("`!zap` — Zap someone.") && h.contains("!help <command> for more"));
     bot.dispatch(say(MEMBER, "!help zap")).await;
     assert!(fake.last().contains("!zap <user> [reason]") && fake.last().contains("Zap someone."));
-    bot.dispatch(say(MEMBER, "!help tickets list")).await;
-    assert!(fake.last().contains("!tickets list"));
+    bot.dispatch(say(MEMBER, "!help widgets list")).await;
+    assert!(fake.last().contains("!widgets list"));
     bot.dispatch(say(MEMBER, "!help nope")).await;
     assert_eq!(fake.last(), "❌ No command called \"nope\" found.");
 }
