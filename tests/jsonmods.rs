@@ -118,7 +118,7 @@ async fn loads_installed_files_and_skips_code_and_clashes() {
     std::fs::copy("tests/data/magic_8ball.module.json", folder.join("magic_8ball.module.json")).unwrap();
     std::fs::write(folder.join("coded.module.json"), json!({"format": "vectiq-module", "id": "coded", "name": "Coded", "code": {"entry": "cog", "files": {"cog.py": ""}}}).to_string()).unwrap();
     std::fs::write(folder.join("clash.module.json"), json!({"format": "vectiq-module", "id": "clash", "name": "Clash", "commands": [{"name": "ping", "reply": "pong!"}, {"name": "pong", "reply": "ping!"}]}).to_string()).unwrap();
-    let loaded = vectiq::jsonmods::load_beside(&dir, &modules::all());
+    let loaded = vectiq::jsonmods::load_beside(&dir, &modules::all(), false);
     let ids: Vec<&str> = loaded.iter().map(|m| m.id()).collect();
     assert_eq!(ids, vec!["clash", "magic_8ball"]);
     let clash = loaded.iter().find(|m| m.id() == "clash").unwrap();

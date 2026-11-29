@@ -16,7 +16,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+          targets: wasm32-wasip2
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      # the plugin SDK and the test plugin build for WebAssembly; the tests run against this fresh build
+      - run: cargo fmt --check && cargo clippy --target wasm32-wasip2 -- -D warnings
+        working-directory: plugin-sdk
+      - run: cargo build --release --target wasm32-wasip2 && cargo clippy --release --target wasm32-wasip2 -- -D warnings
+        working-directory: tests/plugins/kitchen
+      - run: cargo build --release --target wasm32-wasip2
+        working-directory: examples/plugins/hello
       - run: cargo test
+        env:
+          VECTIQ_TEST_WASM: tests/plugins/kitchen/target/wasm32-wasip2/release/kitchen.wasm

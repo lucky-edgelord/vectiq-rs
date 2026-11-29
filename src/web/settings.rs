@@ -737,7 +737,7 @@ async fn library(State(web): State<Shared>, headers: HeaderMap) -> ApiResult {
     web.owner(&headers).await?;
     let c = web.bot.config().clone();
     Ok(Json(
-        json!({"installed": market::installed(&web.bot), "exportable": market::exportable(&web.bot), "allow_code": false,
+        json!({"installed": market::installed(&web.bot), "exportable": market::exportable(&web.bot), "allow_code": market::allow_code(&web.bot), "runtime": "wasm",
                    "repo": c.get("marketplace.repo"), "branch": c.get("marketplace.branch"),
                    "template": jfmt::dumps(&jfmt::template()), "prompt": jfmt::PROMPT}),
     ))
@@ -852,9 +852,19 @@ pub fn routes(r: Router<Shared>) -> Router<Shared> {
         .route("/api/webhooks/{name}/test", post(webhooks_test))
         .route("/api/library", get(library))
         .route("/api/library/browse", get(library_browse))
-        .route("/api/library/check", post(library_check))
+        .route(
+            "/api/library/check",
+            post(library_check).layer(axum::extract::DefaultBodyLimit::max(
+                crate::jsonmods::fmt::MAX_FILE_BYTES + crate::jsonmods::fmt::MAX_WASM_BYTES * 2,
+            )),
+        )
         .route("/api/library/preview", post(library_preview))
-        .route("/api/library/install", post(library_install))
+        .route(
+            "/api/library/install",
+            post(library_install).layer(axum::extract::DefaultBodyLimit::max(
+                crate::jsonmods::fmt::MAX_FILE_BYTES + crate::jsonmods::fmt::MAX_WASM_BYTES * 2,
+            )),
+        )
         .route("/api/library/{mid}", axum::routing::delete(library_remove))
         .route("/api/library/export/{name}", get(library_export))
 }

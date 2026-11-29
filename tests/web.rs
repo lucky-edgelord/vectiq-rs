@@ -431,7 +431,7 @@ async fn modules_python_installed_are_the_built_in_ones_here() {
     )
     .unwrap();
     // the loader skips it quietly; the Installed list shows the built-in one, once
-    assert!(vectiq::jsonmods::load_beside(&bot.config().data_dir, &modules::all()).is_empty());
+    assert!(vectiq::jsonmods::load_beside(&bot.config().data_dir, &modules::all(), false).is_empty());
     let (_, lib, _) = call(&w, "GET", "/api/library", Some(&tok), None).await;
     let fable: Vec<_> = lib["installed"].as_array().unwrap().iter().filter(|m| m["id"] == "fable").collect();
     assert_eq!(fable.len(), 1, "{lib}");

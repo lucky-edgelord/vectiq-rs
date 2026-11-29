@@ -68,9 +68,13 @@ The marketplace's modules with code are built in (switch them on under Settings 
 
 ## Dashboard
 
-Switch it on with `modules: {dashboard: true}`. It serves the same web dashboard as the Python bot (same pages, same JSON API, same sign-in by DM code or password), on `dashboard.host`/`dashboard.port`. Members, cases, bans, leveling, economy, tickets, role menus, giveaways, games, onboarding, the security cam, command limits, announcements, per-role access and the audit log work per community; owners also get settings (with import and export), updates, restore points and webhooks. The Structure page (channels, categories, roles and per-channel permissions) works too. The Marketplace page browses, installs, updates, removes and exports JSON modules without a restart; modules that carry Python can't run here, so the marketplace's own are built in and *Get* switches one on.
+Switch it on with `modules: {dashboard: true}`. It serves the same web dashboard as the Python bot (same pages, same JSON API, same sign-in by DM code or password), on `dashboard.host`/`dashboard.port`. Members, cases, bans, leveling, economy, tickets, role menus, giveaways, games, onboarding, the security cam, command limits, announcements, per-role access and the audit log work per community; owners also get settings (with import and export), updates, restore points and webhooks. The Structure page (channels, categories, roles and per-channel permissions) works too. The Marketplace page browses, installs, updates, removes and exports JSON modules without a restart. Python code can't run here, so the marketplace's own code modules are built in and *Get* switches one on; other modules with code run as sandboxed WebAssembly plugins (below).
 
 With `verification.mode: captcha` the dashboard also serves the CAPTCHA page (`/verify/<link>`); with the dashboard off, the bot serves just that page on the same address.
+
+## Plugins (WebAssembly)
+
+Modules with code from anyone run as WebAssembly plugins: a component built against [`wit/plugin.wit`](wit/plugin.wit), in a sandbox with 128 MB, 30 seconds a call, and only the permissions its manifest lists (storage, members, DMs, roles, moderation, HTTPS to named hosts, named `.env` secrets). The owner sees that list before installing, and plugins only run with **Settings → Marketplace → Allow modules with code** on. A marketplace module can carry a Python build and a plugin build, so the same entry works on both bots. [docs/writing-plugins.md](docs/writing-plugins.md) shows how to write one in Rust with the `vectiq-plugin` crate (`plugin-sdk/`), with a full example in `examples/plugins/hello`.
 
 ## MCP
 

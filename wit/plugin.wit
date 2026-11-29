@@ -1,0 +1,186 @@
+// The Vectiq plugin API: what a WebAssembly plugin may ask the bot, and what the bot asks it.
+//
+// A plugin is a WebAssembly component (build it for wasm32-wasip2). Its commands, the events it wants, its
+// timers, its dashboard page and the permissions it needs are declared in the module's manifest (the "wasm"
+// section of its .module.json); the bot only calls in for what was declared, and every host call checks the
+// permissions the owner saw before installing. Values that are free-form (embeds, dashboard pages, settings)
+// travel as JSON text, in the same shapes the Python plugin API uses.
+//
+// Versioning: this file is API 1 (package version 0.1.0). Additions keep old plugins working; a change that
+// breaks them gets a new package version, and the bot keeps accepting the old one.
+
+package vectiq:plugin@0.1.0;
+
+interface types {
+    /// A chat message the bot saw.
+    record message {
+        id: string,
+        chat-id: string,
+        /// None in a DM.
+        community-id: option<string>,
+        /// npub of whoever wrote it.
+        author: string,
+        text: string,
+        /// The message this one replies to, if any.
+        reply-to: option<string>,
+    }
+
+    /// One of the plugin's own commands, as someone typed it.
+    record command-call {
+        /// The command's name as declared (not the alias that was typed).
+        name: string,
+        /// The words after the command.
+        args: list<string>,
+        /// Everything after the command, as typed.
+        rest: string,
+        message: message,
+    }
+
+    record reaction {
+        chat-id: string,
+        community-id: option<string>,
+        message-id: string,
+        emoji: string,
+        /// npub of whoever reacted.
+        by: string,
+    }
+
+    /// Someone took a reaction away. Vector says who, not which one: `still` is what they still have there.
+    record reaction-removed {
+        chat-id: string,
+        community-id: option<string>,
+        message-id: string,
+        by: string,
+        still: list<string>,
+    }
+
+    record member {
+        community-id: string,
+        npub: string,
+    }
+
+    variant event {
+        /// The bot is connected (also sent when the plugin is switched on later).
+        ready,
+        /// Any message in a chat the bot serves (needs "events": ["message"]).
+        message(message),
+        reaction-added(reaction),
+        reaction-removed(reaction-removed),
+        member-joined(member),
+        member-left(member),
+        /// One of the plugin's declared timers fired; the string is its id.
+        timer(string),
+    }
+
+    record channel {
+        id: string,
+        name: string,
+    }
+
+    record role {
+        id: string,
+        name: string,
+    }
+
+    record http-request {
+        /// GET, POST, PUT, PATCH or DELETE.
+        method: string,
+        /// https:// only, to a host listed under permissions.http.
+        url: string,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    record http-response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+}
+
+/// What the bot offers. Every call that needs a permission fails with a plain-words error without it.
+interface host {
+    use types.{channel, role, http-request, http-response};
+
+    // -- chat: always allowed, in communities the bot serves --------------------------------------------------
+
+    /// Post text in a chat; returns the new message's id.
+    send: func(chat-id: string, text: string) -> result<string, string>;
+    /// Post text as a reply.
+    reply: func(chat-id: string, message-id: string, text: string) -> result<string, string>;
+    /// Post an embed card: {"title", "description", "color", "fields": [{"name","value","inline"}], "footer", "image"}.
+    send-card: func(chat-id: string, card-json: string) -> result<string, string>;
+    /// Post a file (an image, a video, anything); `reply-to` makes it a reply.
+    send-file: func(chat-id: string, reply-to: option<string>, data: list<u8>, filename: string, caption: string) -> result<string, string>;
+    react: func(chat-id: string, message-id: string, emoji: string) -> result<_, string>;
+    /// Edit or delete one of the bot's own messages.
+    edit: func(chat-id: string, message-id: string, text: string) -> result<_, string>;
+    /// DM someone (needs permission "dm").
+    dm: func(npub: string, text: string) -> result<string, string>;
+
+    // -- who and where ---------------------------------------------------------------------------------------
+
+    /// A display name for an npub (never fails: falls back to a short npub).
+    name-of: func(npub: string) -> string;
+    community-name: func(community-id: string) -> string;
+    channels: func(community-id: string) -> list<channel>;
+    /// Needs permission "members".
+    members: func(community-id: string) -> result<list<string>, string>;
+    roles: func(community-id: string) -> list<role>;
+    member-roles: func(community-id: string, npub: string) -> list<string>;
+    /// Does `npub` have the permission bits `perms` there (owners always do)?
+    can: func(community-id: string, npub: string, perms: u64) -> bool;
+    /// Is `npub` one of the bot's owners?
+    is-owner: func(npub: string) -> bool;
+    /// The bot's own npub.
+    me: func() -> string;
+
+    // -- moderation: needs permission "moderate" with the action listed ---------------------------------------
+
+    /// Delete any message (action "delete").
+    delete-message: func(chat-id: string, message-id: string) -> result<_, string>;
+    /// "kick", "ban", "unban", "timeout" (minutes > 0) or "untimeout". Goes through the bot's own checks
+    /// (owners and moderators are exempt, the case is logged).
+    moderate: func(action: string, community-id: string, npub: string, reason: string, minutes: u32) -> result<string, string>;
+    /// Give or take a role (needs "roles").
+    set-role: func(community-id: string, npub: string, role-id: string, give: bool) -> result<_, string>;
+
+    // -- settings, storage, secrets ---------------------------------------------------------------------------
+
+    /// The plugin's settings section as JSON ({"key": value}, defaults filled in).
+    settings: func() -> string;
+    /// The bot's command prefix.
+    prefix: func() -> string;
+    /// The plugin's own key-value store (needs "storage"; 10 MB per plugin).
+    store-get: func(key: string) -> option<list<u8>>;
+    store-set: func(key: string, value: list<u8>) -> result<_, string>;
+    store-delete: func(key: string);
+    /// Keys starting with `prefix`, sorted.
+    store-keys: func(prefix: string) -> list<string>;
+    /// A value from the bot's .env, only for names listed under permissions.secrets.
+    secret: func(name: string) -> option<string>;
+
+    // -- the outside world --------------------------------------------------------------------------------------
+
+    /// An HTTPS request to a host listed under permissions.http (20 s, 5 MB).
+    http: func(req: http-request) -> result<http-response, string>;
+
+    /// A line in the bot's log, tagged with the plugin. level: "debug", "info", "warn" or "error".
+    log: func(level: string, text: string);
+}
+
+world plugin {
+    use types.{command-call, event};
+    import host;
+
+    /// Called once after loading. An error keeps the plugin off and is shown on the dashboard.
+    export init: func() -> result<_, string>;
+    /// One of the declared commands. An error is posted as the bot's usual failure reply.
+    export on-command: func(call: command-call) -> result<_, string>;
+    /// An event the manifest asked for.
+    export on-event: func(e: event);
+    /// The plugin's dashboard page, as JSON in the Python plugin API's shape ({"title", "sections": [...]}).
+    export dashboard-panel: func(community-id: option<string>, viewer: string) -> result<string, string>;
+    /// A button on that page; returns the message shown to the person.
+    export dashboard-action: func(action: string, community-id: option<string>, viewer: string, data-json: string) -> result<string, string>;
+}
