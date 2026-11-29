@@ -84,7 +84,7 @@ pub async fn enforce(bot: &Bot, m: &Incoming, c: Catch<'_>) {
             });
         }
     }
-    let modded = bot.module("moderation").is_some();
+    let modded = bot.on("moderation");
     if c.action == "warn" || c.action == "timeout" {
         if modded {
             let _ = moderation::record(bot, gid, &m.author, &me, "warn", &label, None).await;

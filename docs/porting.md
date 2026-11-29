@@ -36,4 +36,5 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | MCP server (`vectiq --mcp` for stdio apps) | ✅ (no JSON-module tools) |
 | JSON modules without code (commands, autoresponders, timers, settings), from `data/json-modules` | ✅ |
 | Marketplace data modules (Magic 8-ball, Good vibes, Server rules, Daily question, FAQ helper) | ✅ (as JSON modules) |
-| Marketplace code modules (AI automod, Fable, Kitsune, Quantum, Run code, Reactions, Vectoria, Visual Novel) | ⏳ |
+| Marketplace code modules, built in: AI automod, Run code (Piston), Anime reactions, Visual Novel | ✅ (same ids, settings and commands; switch on under Settings > Modules) |
+| Marketplace code modules still to port: Fable, Kitsune, Quantum, Vectoria | ⏳ |

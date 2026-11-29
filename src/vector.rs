@@ -58,6 +58,8 @@ pub struct Incoming {
     pub attachments: Vec<String>,
     /// The attachments themselves, to download with [`Vector::download`].
     pub files: Vec<File>,
+    /// The message this one replies to, if any.
+    pub reply_to: Option<String>,
 }
 
 /// An attachment on a received message.
@@ -212,6 +214,10 @@ pub trait Vector: Send + Sync {
     /// The latest messages in a chat, newest last: (id, author npub).
     async fn history(&self, chat_id: &str, limit: usize) -> Vec<(String, String)>;
     async fn set_read_only(&self, chat_id: &str, read_only: bool) -> anyhow::Result<()>;
+    /// A message's text and author by id, when this bot has it.
+    async fn message(&self, _message_id: &str) -> Option<(String, String)> {
+        None
+    }
     /// Who is banned in a community.
     fn banned(&self, community_id: &str) -> Vec<String>;
     /// Where the community's join/leave lines go (its System Messages channel, or the default one).
@@ -523,6 +529,10 @@ impl Vector for Sdk {
     async fn set_read_only(&self, chat_id: &str, read_only: bool) -> anyhow::Result<()> {
         self.bot.channel(chat_id).set_read_only(read_only).await.map_err(err)
     }
+    async fn message(&self, message_id: &str) -> Option<(String, String)> {
+        let m = self.bot.message(message_id).await?;
+        Some((m.message.content.clone(), m.author().unwrap_or_default()))
+    }
     fn banned(&self, community_id: &str) -> Vec<String> {
         self.bot.community(community_id).banned()
     }
@@ -802,6 +812,8 @@ pub struct FakeState {
     pub role_perms: HashMap<String, u64>,
     /// the layout `layout` reports; channels and roles not in it come from `channels` and `roles`
     pub layout: Layout,
+    /// What `message` finds: id -> (text, author).
+    pub messages: HashMap<String, (String, String)>,
     next: u64,
 }
 
@@ -1004,6 +1016,9 @@ impl Vector for Fake {
     async fn set_read_only(&self, chat_id: &str, on: bool) -> anyhow::Result<()> {
         self.with(|s| s.sent.push(Sent::ReadOnly { chat: chat_id.into(), on }));
         Ok(())
+    }
+    async fn message(&self, message_id: &str) -> Option<(String, String)> {
+        self.with(|s| s.messages.get(message_id).cloned())
     }
     fn banned(&self, _community_id: &str) -> Vec<String> {
         self.with(|s| {

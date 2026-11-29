@@ -15,6 +15,7 @@ pub mod imageguard;
 pub mod leveling;
 pub mod limits;
 pub mod linksafety;
+pub mod market;
 pub mod mcp;
 pub mod moderation;
 pub mod music;
@@ -63,9 +64,12 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         sentire_official::module(),
         dashboard::module(),
     ]
+    .into_iter()
+    .chain(market::all())
+    .collect()
 }
 
 /// Labels for the marketplace modules built into this version (the Python built-ins' come from schema.json).
 pub fn market_meta() -> Vec<serde_json::Value> {
-    vec![]
+    market::meta()
 }
