@@ -74,6 +74,8 @@ pub struct Command {
     pub usage: &'static str,
     /// The module title it belongs to (help groups by it). Filled in by the bot.
     pub module: &'static str,
+    /// The module's id (`""` for core ones), to tell whether it's switched on. Filled in by the bot.
+    pub module_id: &'static str,
     /// The full name, `tickets list` for a subcommand. Filled in by the bot.
     pub qualified: String,
     pub checks: Vec<Check>,
@@ -90,6 +92,7 @@ impl Command {
             help: "",
             usage: "",
             module: "",
+            module_id: "",
             qualified: name.to_string(),
             checks: vec![],
             handler: None,
@@ -166,14 +169,18 @@ impl Command {
     }
 
     /// Set `module`/`qualified` on this command and all its subcommands.
-    pub fn finish(mut self, module: &'static str, parent: Option<&str>) -> Command {
+    pub fn finish(self, module: &'static str, parent: Option<&str>) -> Command {
+        self.finish_in(module, "", parent)
+    }
+    pub fn finish_in(mut self, module: &'static str, id: &'static str, parent: Option<&str>) -> Command {
         self.module = module;
+        self.module_id = id;
         self.qualified = match parent {
             Some(p) => format!("{p} {}", self.name),
             None => self.name.to_string(),
         };
         let q = self.qualified.clone();
-        self.subs = self.subs.into_iter().map(|c| Arc::new((*c).clone().finish(module, Some(&q)))).collect();
+        self.subs = self.subs.into_iter().map(|c| Arc::new((*c).clone().finish_in(module, id, Some(&q)))).collect();
         self
     }
 }

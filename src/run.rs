@@ -100,9 +100,15 @@ pub async fn join_invites(bot: &Arc<Bot>, data_dir: &Path, urls: &[String]) {
 
 /// Listen until Ctrl-C.
 pub async fn listen(bot: Arc<Bot>, sdk: VectorBot) -> anyhow::Result<()> {
-    for m in bot.modules.clone() {
-        m.start(&bot).await;
-    }
+    bot.start_modules().await;
+    // modules switched on later (dashboard, MCP, a rollback) start when the config changes
+    let watcher = bot.clone();
+    tokio::spawn(async move {
+        loop {
+            watcher.changed.notified().await;
+            watcher.start_modules().await;
+        }
+    });
     let b = bot.clone();
     sdk.run(move |sdk, ev| {
         let bot = b.clone();

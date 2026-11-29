@@ -32,7 +32,17 @@ pub fn module_meta() -> Vec<Value> {
         .flatten()
         .filter(|m| ids.contains(m["name"].as_str().unwrap_or("")))
         .cloned()
+        .chain(extra_meta())
         .collect()
+}
+
+/// Modules that aren't Python built-ins: the marketplace's (built in here) and installed JSON modules. Each may
+/// carry `fields`, its settings for the Settings page.
+pub fn extra_meta() -> Vec<Value> {
+    let mut out = crate::modules::market_meta();
+    let known: Vec<String> = out.iter().filter_map(|m| m["name"].as_str().map(String::from)).collect();
+    out.extend(crate::jsonmods::loaded().into_iter().filter(|m| !known.iter().any(|k| m["name"] == k.as_str())));
+    out
 }
 
 /// Every group, with the module list filled in.
@@ -58,6 +68,12 @@ pub fn groups() -> Vec<Value> {
             );
         }
     }
+    for m in extra_meta() {
+        let fields = m["fields"].as_array().cloned().unwrap_or_default();
+        if !fields.is_empty() {
+            out.push(json!({"id": format!("plugin-{}", m["name"].as_str().unwrap_or("")), "title": m["label"], "fields": fields, "plugin": true}));
+        }
+    }
     out
 }
 
@@ -74,16 +90,13 @@ pub fn wizard() -> Vec<Value> {
     w
 }
 
-static FIELDS: LazyLock<HashMap<String, Value>> = LazyLock::new(|| {
+/// Every editable setting by path.
+pub fn fields() -> HashMap<String, Value> {
     groups()
         .into_iter()
         .flat_map(|g| g["fields"].as_array().cloned().unwrap_or_default())
         .map(|f| (f["path"].as_str().unwrap_or("").to_string(), f))
         .collect()
-});
-
-pub fn fields() -> &'static HashMap<String, Value> {
-    &FIELDS
 }
 
 /// Channel settings in Settings-page order: (path, label).
@@ -123,7 +136,8 @@ fn py_num(v: &Value) -> String {
 
 /// What the browser sent, turned into the type config.yaml uses (Python `schema.coerce`).
 pub fn coerce(path: &str, value: &Value) -> Result<Value, String> {
-    let Some(f) = FIELDS.get(path) else { return Err(format!("{path}: not an editable setting")) };
+    let all = fields();
+    let Some(f) = all.get(path) else { return Err(format!("{path}: not an editable setting")) };
     let (kind, label) = (f["type"].as_str().unwrap_or(""), f["label"].as_str().unwrap_or(""));
     let bounds = |x: f64| -> Result<(), String> {
         if f["min"].as_f64().is_some_and(|m| x < m) {
@@ -210,11 +224,12 @@ pub async fn save_overrides_for(
     npub: &str,
 ) -> anyhow::Result<Result<(), String>> {
     let mut merged = bot.config().overrides.clone();
+    let all = fields();
     {
         let c = bot.config();
         for (path, value) in changes {
             match value {
-                Some(v) if !(FIELDS.contains_key(path) && dotted(&c.file_data, path) == Some(v)) => {
+                Some(v) if !(all.contains_key(path) && dotted(&c.file_data, path) == Some(v)) => {
                     merged.insert(path.clone(), v.clone());
                 }
                 _ => {
@@ -285,9 +300,10 @@ fn modules_on(web: &Web) -> HashMap<String, bool> {
 }
 
 fn restart_labels<'a>(paths: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let all = fields();
     let set: BTreeSet<String> = paths
-        .filter(|p| FIELDS[*p]["restart"].as_bool().unwrap_or(false))
-        .map(|p| FIELDS[p]["label"].as_str().unwrap_or("").to_string())
+        .filter(|p| all[*p]["restart"].as_bool().unwrap_or(false))
+        .map(|p| all[p]["label"].as_str().unwrap_or("").to_string())
         .collect();
     set.into_iter().collect()
 }
@@ -327,7 +343,7 @@ async fn settings(State(web): State<Shared>, headers: HeaderMap) -> ApiResult {
                 .into_iter()
                 .map(|mut f| {
                     let p = f["path"].as_str().unwrap_or("").to_string();
-                    f["value"] = c.get(&p).cloned().unwrap_or(Value::Null);
+                    f["value"] = c.get(&p).cloned().or_else(|| f.get("default").cloned()).unwrap_or(Value::Null);
                     f["file_value"] = dotted(&c.file_data, &p).cloned().unwrap_or(Value::Null);
                     f["overridden"] = json!(c.overrides.contains_key(&p));
                     f
@@ -435,6 +451,7 @@ async fn settings_import(State(web): State<Shared>, headers: HeaderMap, raw: Byt
         Err(e) => return fail(400, format!("That isn't valid YAML: {}", e.to_string().lines().next().unwrap_or(""))),
     };
     let Value::Object(imported) = parsed else { return fail(400, "That file doesn't contain settings.") };
+    let all = fields();
     let mut flat = vec![];
     leaves(&imported, "", &mut flat);
     let (mut changes, mut unchanged, mut skipped, mut errors) = (Map::new(), 0, vec![], vec![]);
@@ -445,7 +462,7 @@ async fn settings_import(State(web): State<Shared>, headers: HeaderMap, raw: Byt
                 skipped.push(format!("{path}: not a Vectiq setting"));
                 continue;
             }
-            if !FIELDS.contains_key(&path) {
+            if !all.contains_key(&path) {
                 skipped.push(format!("{path}: change it in config.yaml or with vectiq --import-config"));
                 continue;
             }
@@ -467,7 +484,7 @@ async fn settings_import(State(web): State<Shared>, headers: HeaderMap, raw: Byt
     }
     let preview = {
         let c = web.bot.config();
-        json!({"changes": changes.iter().map(|(k, v)| json!({"path": k, "label": FIELDS[k]["label"], "from": c.get(k), "to": v, "restart": FIELDS[k]["restart"]})).collect::<Vec<_>>(),
+        json!({"changes": changes.iter().map(|(k, v)| json!({"path": k, "label": all[k]["label"], "from": c.get(k), "to": v, "restart": all[k]["restart"]})).collect::<Vec<_>>(),
                "unchanged": unchanged, "skipped": skipped, "errors": errors})
     };
     let mut preview = preview;

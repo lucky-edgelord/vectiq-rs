@@ -95,9 +95,6 @@ async fn start(cli: Cli) -> anyhow::Result<()> {
     if config.nsec.is_empty() {
         anyhow::bail!("set VECTOR_NSEC (in .env or the environment) to the bot's key");
     }
-    for m in config.enabled_modules() {
-        tracing::info!("module on: {m}");
-    }
     let sdk = vector_sdk::VectorBot::builder()
         .nsec(config.nsec.clone())
         .data_dir(config.data_dir.clone())
@@ -105,7 +102,13 @@ async fn start(cli: Cli) -> anyhow::Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     let (data_dir, invites) = (config.data_dir.clone(), config.invite_urls.clone());
-    let bot = Bot::new(run::sdk_vector(&sdk), config, db, modules::all());
+    let mut all = modules::all();
+    let json = vectiq::jsonmods::load_beside(&config.data_dir, &all);
+    for m in &json {
+        tracing::info!("JSON module: {} ({})", m.title(), m.id());
+    }
+    all.extend(json);
+    let bot = Bot::new(run::sdk_vector(&sdk), config, db, all);
     run::join_invites(&bot, &data_dir, &invites).await;
     run::listen(bot, sdk).await
 }
