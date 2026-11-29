@@ -30,13 +30,13 @@ struct State {
     spam: Mutex<HashMap<(String, String), VecDeque<Instant>>>,
 }
 
-fn v(bot: &Bot, key: &str, default: &str) -> String {
+pub fn v(bot: &Bot, key: &str, default: &str) -> String {
     bot.config().str(&format!("verification.{key}"), default)
 }
-fn vi(bot: &Bot, key: &str, default: i64) -> i64 {
+pub fn vi(bot: &Bot, key: &str, default: i64) -> i64 {
     bot.config().i64(&format!("verification.{key}"), default)
 }
-fn mode(bot: &Bot) -> String {
+pub fn mode(bot: &Bot) -> String {
     v(bot, "mode", "question")
 }
 pub fn public_url(bot: &Bot) -> String {
@@ -67,7 +67,7 @@ async fn target(bot: &Bot, gid: &str) -> Option<String> {
 }
 
 /// The community a verification counts for: the invite target, or this one.
-async fn scope(bot: &Bot, gid: &str) -> String {
+pub async fn scope(bot: &Bot, gid: &str) -> String {
     target(bot, gid).await.unwrap_or_else(|| gid.to_string())
 }
 
@@ -335,12 +335,14 @@ async fn check_captcha(bot: &Bot, token: &str, ip: Option<&str>) -> bool {
         tracing::error!("no CAPTCHA secret: set the {env} environment variable");
         return false;
     }
-    let mut form = form_urlencoded::Serializer::new(String::new());
-    form.append_pair("secret", &secret).append_pair("response", token);
-    if let Some(ip) = ip {
-        form.append_pair("remoteip", ip);
-    }
-    let body = form.finish();
+    let body = {
+        let mut form = form_urlencoded::Serializer::new(String::new());
+        form.append_pair("secret", &secret).append_pair("response", token);
+        if let Some(ip) = ip {
+            form.append_pair("remoteip", ip);
+        }
+        form.finish()
+    };
     let client = match vector_sdk::net::build_http_client(Duration::from_secs(10)) {
         Ok(c) => c,
         Err(e) => {
@@ -659,6 +661,13 @@ impl Module for Verification {
     }
 
     async fn start(&self, bot: &Arc<Bot>) {
+        // the CAPTCHA page needs a web server: the dashboard's, or one of its own
+        let own = mode(bot) == "captcha" && !bot.config().enabled("dashboard") && bot.vector.sdk().is_some();
+        if own {
+            if let Err(e) = crate::web::serve_verify(bot.clone()).await {
+                tracing::error!("verification page couldn't start: {e:#}");
+            }
+        }
         let bot = bot.clone();
         tokio::spawn(async move {
             loop {

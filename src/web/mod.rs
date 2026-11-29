@@ -19,7 +19,10 @@ use crate::bot::Bot;
 
 pub mod access;
 pub mod community;
+pub mod hooks;
 pub mod settings;
+pub mod structure;
+pub mod verify;
 
 use access::{clean_npub, Access};
 
@@ -691,7 +694,7 @@ pub fn router(web: Shared) -> Router {
         .route("/api/me", get(me))
         .route("/api/panel/{name}", get(panel_get))
         .route("/api/panel/{name}/action/{action}", post(panel_action));
-    let api = settings::routes(community::routes(api));
+    let api = verify::routes(structure::routes(settings::routes(community::routes(api))));
     api.route("/", get(index))
         .route("/auth/link", get(magic))
         .route("/static/{name}", get(statics))
@@ -718,6 +721,32 @@ pub async fn serve(bot: Arc<Bot>) -> anyhow::Result<Shared> {
     });
     tracing::info!("dashboard on {host}:{port}, open {base}");
     Ok(web)
+}
+
+/// Only the verification page, for when the dashboard is off (`verification.mode: captcha`).
+pub fn verify_router(web: Shared) -> Router {
+    verify::routes(Router::new())
+        .fallback(|| async { (StatusCode::NOT_FOUND, Json(json!({"detail": "Not Found"}))) })
+        .layer(axum::middleware::from_fn_with_state(web.clone(), guard))
+        .with_state(web)
+}
+
+/// Serve the verification page on the dashboard's address, without the dashboard.
+pub async fn serve_verify(bot: Arc<Bot>) -> anyhow::Result<()> {
+    let web = Web::new(bot.clone());
+    let (host, port) = {
+        let c = bot.config();
+        (c.str("dashboard.host", "127.0.0.1"), c.i64("dashboard.port", 8090))
+    };
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port as u16)).await?;
+    let app = verify_router(web).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move {
+        if let Err(e) = axum::serve(listener, app).await {
+            tracing::error!("verification page stopped: {e}");
+        }
+    });
+    tracing::info!("verification page on {host}:{port} ({})", crate::modules::verification::public_url(&bot));
+    Ok(())
 }
 
 /// For tests: run one request through the app without a socket.

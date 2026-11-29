@@ -24,7 +24,7 @@ fn field(path: &str, label: &str, kind: &str, help: &str) -> Value {
 }
 
 /// Modules of this build, with their Python labels.
-fn module_meta() -> Vec<Value> {
+pub fn module_meta() -> Vec<Value> {
     let ids: BTreeSet<&str> = crate::modules::all().iter().map(|m| m.id()).collect();
     SCHEMA["modules"]
         .as_array()
@@ -203,11 +203,15 @@ fn dotted<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.').try_fold(v, |n, k| n.get(k))
 }
 
-/// Save dashboard overrides; `None` clears one (Python `save_overrides`).
-async fn save_overrides(web: &Web, changes: &[(String, Option<Value>)], npub: &str) -> ApiResult<()> {
-    let mut merged = web.bot.config().overrides.clone();
+/// Save dashboard overrides; `None` clears one (Python `save_overrides`). Err is a message for the person.
+pub async fn save_overrides_for(
+    bot: &crate::bot::Bot,
+    changes: &[(String, Option<Value>)],
+    npub: &str,
+) -> anyhow::Result<Result<(), String>> {
+    let mut merged = bot.config().overrides.clone();
     {
-        let c = web.bot.config();
+        let c = bot.config();
         for (path, value) in changes {
             match value {
                 Some(v) if !(FIELDS.contains_key(path) && dotted(&c.file_data, path) == Some(v)) => {
@@ -220,22 +224,36 @@ async fn save_overrides(web: &Web, changes: &[(String, Option<Value>)], npub: &s
         }
         let mut test = c.clone();
         if let Err(e) = test.apply_overrides(merged.clone()) {
-            return fail(400, e.0);
+            return Ok(Err(e.0));
         }
     }
     for (path, _) in changes {
         match merged.get(path) {
-            Some(v) => web.bot.stores.overrides.set(path, v, npub).await?,
-            None => web.bot.stores.overrides.clear(path).await?,
+            Some(v) => bot.stores.overrides.set(path, v, npub).await?,
+            None => bot.stores.overrides.clear(path).await?,
         }
     }
-    let m = merged.clone();
     let mut bad = None;
-    web.bot.update_config(|c| bad = c.apply_overrides(m).err());
-    if let Some(e) = bad {
-        return fail(400, e.0);
+    bot.update_config(|c| bad = c.apply_overrides(merged).err());
+    Ok(bad.map_or(Ok(()), |e| Err(e.0)))
+}
+
+/// Switching a module on swaps out its rivals: add those changes.
+pub fn with_rivals(coerced: &mut Map<String, Value>) {
+    for (path, value) in coerced.clone() {
+        if let (Some(name), Value::Bool(true)) = (path.strip_prefix("modules."), value) {
+            for rival in same_slot(name) {
+                coerced.entry(format!("modules.{rival}")).or_insert(json!(false));
+            }
+        }
     }
-    Ok(())
+}
+
+async fn save_overrides(web: &Web, changes: &[(String, Option<Value>)], npub: &str) -> ApiResult<()> {
+    match save_overrides_for(&web.bot, changes, npub).await? {
+        Ok(()) => Ok(()),
+        Err(e) => fail(400, e),
+    }
 }
 
 fn module_note(web: &Web, before: &HashMap<String, bool>) -> String {
@@ -338,13 +356,7 @@ async fn settings_save(State(web): State<Shared>, headers: HeaderMap, raw: Bytes
     if removes_self(&web, coerced.get("owners"), &npub) {
         return fail(400, "You can't remove yourself from the owners here; edit config.yaml for that.");
     }
-    for (path, value) in coerced.clone() {
-        if let (Some(name), Value::Bool(true)) = (path.strip_prefix("modules."), value) {
-            for rival in same_slot(name) {
-                coerced.entry(format!("modules.{rival}")).or_insert(json!(false));
-            }
-        }
-    }
+    with_rivals(&mut coerced);
     let before: HashMap<String, Option<Value>> = {
         let c = web.bot.config();
         coerced.keys().map(|p| (p.clone(), c.get(p).cloned())).collect()

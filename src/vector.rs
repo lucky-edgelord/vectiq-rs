@@ -101,6 +101,77 @@ pub struct RoleInfo {
     pub name: String,
 }
 
+/// One permission rule on a channel or category.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rule {
+    /// `everyone`, `role` or `member`
+    pub kind: String,
+    /// role id or npub; empty for everyone
+    pub id: String,
+    pub allow: u64,
+    pub deny: u64,
+}
+
+/// A channel with its settings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChannelLayout {
+    pub id: String,
+    pub name: String,
+    /// `chat`, `voice` or `forum`
+    pub view: String,
+    pub topic: String,
+    pub private: bool,
+    pub category: String,
+    pub rules: Vec<Rule>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CategoryLayout {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RoleLayout {
+    pub id: String,
+    pub name: String,
+    pub color: u32,
+    pub permissions: u64,
+    pub hoist: bool,
+    pub mentionable: bool,
+    pub members: usize,
+}
+
+/// A community's channels, categories and roles (roles top first).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layout {
+    pub categories: Vec<CategoryLayout>,
+    pub channels: Vec<ChannelLayout>,
+    pub roles: Vec<RoleLayout>,
+    pub everyone: u64,
+}
+
+/// What to change on a channel; `None` keeps it.
+#[derive(Clone, Debug, Default)]
+pub struct ChannelEdit {
+    pub name: Option<String>,
+    pub topic: Option<String>,
+    /// `Some("")` takes it out of its category
+    pub category: Option<String>,
+    pub read_only: Option<bool>,
+    pub position: Option<usize>,
+}
+
+/// What a role is made or edited to be; `None` keeps it.
+#[derive(Clone, Debug, Default)]
+pub struct RoleEdit {
+    pub name: Option<String>,
+    pub permissions: Option<u64>,
+    pub color: Option<u32>,
+    pub hoist: Option<bool>,
+    pub mentionable: Option<bool>,
+}
+
 #[async_trait]
 pub trait Vector: Send + Sync {
     fn npub(&self) -> String;
@@ -162,6 +233,56 @@ pub trait Vector: Send + Sync {
     /// The SDK itself, for what only it can do (Mini App sessions). None in tests.
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
         None
+    }
+    /// Channels, categories and roles, for managing a community.
+    async fn layout(&self, _community_id: &str) -> anyhow::Result<Layout> {
+        anyhow::bail!("managing channels isn't supported here")
+    }
+    async fn make_channel(
+        &self,
+        _community_id: &str,
+        _name: &str,
+        _view: &str,
+        _category: Option<&str>,
+        _topic: &str,
+        _private: bool,
+    ) -> anyhow::Result<String> {
+        anyhow::bail!("managing channels isn't supported here")
+    }
+    async fn edit_channel(&self, _community_id: &str, _channel_id: &str, _edit: ChannelEdit) -> anyhow::Result<()> {
+        anyhow::bail!("managing channels isn't supported here")
+    }
+    async fn make_category(&self, _community_id: &str, _name: &str) -> anyhow::Result<String> {
+        anyhow::bail!("managing channels isn't supported here")
+    }
+    async fn rename_category(&self, _community_id: &str, _category_id: &str, _name: &str) -> anyhow::Result<()> {
+        anyhow::bail!("managing channels isn't supported here")
+    }
+    async fn delete_category(&self, _community_id: &str, _category_id: &str) -> anyhow::Result<()> {
+        anyhow::bail!("managing channels isn't supported here")
+    }
+    /// Set (or, with no bits, clear) a rule on a channel or category.
+    async fn set_rule(
+        &self,
+        _community_id: &str,
+        _place_id: &str,
+        _is_category: bool,
+        _rule: Rule,
+    ) -> anyhow::Result<()> {
+        anyhow::bail!("managing permissions isn't supported here")
+    }
+    async fn make_role(&self, _community_id: &str, _spec: RoleEdit) -> anyhow::Result<String> {
+        anyhow::bail!("managing roles isn't supported here")
+    }
+    async fn edit_role(&self, _community_id: &str, _role_id: &str, _spec: RoleEdit) -> anyhow::Result<()> {
+        anyhow::bail!("managing roles isn't supported here")
+    }
+    /// Roles top first.
+    async fn order_roles(&self, _community_id: &str, _top_first: &[String]) -> anyhow::Result<()> {
+        anyhow::bail!("managing roles isn't supported here")
+    }
+    async fn set_everyone(&self, _community_id: &str, _bits: u64) -> anyhow::Result<()> {
+        anyhow::bail!("managing roles isn't supported here")
     }
     /// A role's permission bits.
     async fn role_permissions(&self, _community_id: &str, _role_id: &str) -> Option<u64> {
@@ -436,6 +557,173 @@ impl Vector for Sdk {
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
         Some(self.bot.clone())
     }
+    async fn layout(&self, community_id: &str) -> anyhow::Result<Layout> {
+        use vector_sdk::OverwriteTarget;
+        let c = self.bot.community(community_id);
+        let categories = c
+            .categories()
+            .map_err(err)?
+            .into_iter()
+            .map(|k| CategoryLayout { id: k.category_id, name: k.name })
+            .collect();
+        let mut channels = vec![];
+        for ch in c.channel_infos().map_err(err)? {
+            let rules = self
+                .bot
+                .channel(&ch.channel_id)
+                .overwrites()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|o| {
+                    let (kind, id) = match o.target {
+                        OverwriteTarget::Everyone => ("everyone", String::new()),
+                        OverwriteTarget::Role(r) => ("role", r),
+                        OverwriteTarget::Member(m) => ("member", m),
+                    };
+                    Rule { kind: kind.into(), id, allow: o.allow.0, deny: o.deny.0 }
+                })
+                .collect();
+            channels.push(ChannelLayout {
+                id: ch.channel_id,
+                name: ch.name,
+                view: ch.view,
+                topic: ch.topic.unwrap_or_default(),
+                private: ch.private,
+                category: ch.category_id.unwrap_or_default(),
+                rules,
+            });
+        }
+        let roles = c
+            .roles()
+            .map_err(err)?
+            .into_iter()
+            .map(|r| {
+                let members = c.role(&r.role_id).holders().map(|h| h.len()).unwrap_or(0);
+                RoleLayout {
+                    id: r.role_id,
+                    name: r.name,
+                    color: r.color,
+                    permissions: r.permissions.0,
+                    hoist: r.display,
+                    mentionable: r.mentionable,
+                    members,
+                }
+            })
+            .collect();
+        let everyone = c.everyone_permissions().map_err(err)?.map(|p| p.0).unwrap_or(0);
+        Ok(Layout { categories, channels, roles, everyone })
+    }
+    async fn make_channel(
+        &self,
+        community_id: &str,
+        name: &str,
+        view: &str,
+        category: Option<&str>,
+        topic: &str,
+        private: bool,
+    ) -> anyhow::Result<String> {
+        let mut opts = vector_sdk::NewChannel::default().view(view);
+        if private {
+            opts = opts.private();
+        }
+        if let Some(k) = category {
+            opts = opts.in_category(k);
+        }
+        if !topic.is_empty() {
+            opts = opts.topic(topic);
+        }
+        Ok(self.bot.community(community_id).create_channel_with(name, opts).await.map_err(err)?.id().to_string())
+    }
+    async fn edit_channel(&self, community_id: &str, channel_id: &str, edit: ChannelEdit) -> anyhow::Result<()> {
+        let ch = self.bot.channel(channel_id);
+        if let Some(n) = &edit.name {
+            ch.rename(n).await.map_err(err)?;
+        }
+        if let Some(t) = &edit.topic {
+            ch.set_topic(if t.is_empty() { None } else { Some(t.as_str()) }).await.map_err(err)?;
+        }
+        if edit.category.is_some() || edit.position.is_some() {
+            let current = ch.info().map_err(err)?.category_id.unwrap_or_default();
+            let k = edit.category.clone().unwrap_or(current);
+            let cat = if k.is_empty() { None } else { Some(self.bot.community(community_id).category(k)) };
+            ch.move_to(cat.as_ref(), edit.position.unwrap_or(usize::MAX)).await.map_err(err)?;
+        }
+        if let Some(ro) = edit.read_only {
+            ch.set_read_only(ro).await.map_err(err)?;
+        }
+        Ok(())
+    }
+    async fn make_category(&self, community_id: &str, name: &str) -> anyhow::Result<String> {
+        Ok(self.bot.community(community_id).create_category(name).await.map_err(err)?.id().to_string())
+    }
+    async fn rename_category(&self, community_id: &str, category_id: &str, name: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).category(category_id).rename(name).await.map_err(err)
+    }
+    async fn delete_category(&self, community_id: &str, category_id: &str) -> anyhow::Result<()> {
+        self.bot.community(community_id).category(category_id).delete().await.map_err(err)
+    }
+    async fn set_rule(&self, community_id: &str, place_id: &str, is_category: bool, rule: Rule) -> anyhow::Result<()> {
+        use vector_sdk::OverwriteTarget;
+        let target = match rule.kind.as_str() {
+            "role" => OverwriteTarget::Role(rule.id.clone()),
+            "member" => OverwriteTarget::Member(rule.id.clone()),
+            _ => OverwriteTarget::Everyone,
+        };
+        let ow = vector_sdk::Overwrite {
+            target,
+            allow: vector_sdk::Permissions(rule.allow),
+            deny: vector_sdk::Permissions(rule.deny),
+        };
+        if is_category {
+            self.bot.community(community_id).category(place_id).set_overwrite(ow).await.map_err(err)
+        } else {
+            self.bot.channel(place_id).set_overwrite(ow).await.map_err(err)
+        }
+    }
+    async fn make_role(&self, community_id: &str, spec: RoleEdit) -> anyhow::Result<String> {
+        let mut r = vector_sdk::RoleSpec::new(spec.name.clone().unwrap_or_default())
+            .permissions(vector_sdk::Permissions(spec.permissions.unwrap_or(0)));
+        if let Some(c) = spec.color {
+            r = r.color(c);
+        }
+        if spec.hoist == Some(true) {
+            r = r.shown();
+        }
+        if let Some(m) = spec.mentionable {
+            r = r.mentionable(m);
+        }
+        Ok(self.bot.community(community_id).create_role(r).await.map_err(err)?.id().to_string())
+    }
+    async fn edit_role(&self, community_id: &str, role_id: &str, spec: RoleEdit) -> anyhow::Result<()> {
+        let mut r = vector_sdk::RoleSpec::unchanged();
+        if let Some(n) = spec.name {
+            r = r.name(n);
+        }
+        if let Some(p) = spec.permissions {
+            r = r.permissions(vector_sdk::Permissions(p));
+        }
+        if let Some(c) = spec.color {
+            r = r.color(c);
+        }
+        match spec.hoist {
+            Some(true) => r = r.shown(),
+            Some(false) => r = r.hidden(),
+            None => {}
+        }
+        if let Some(m) = spec.mentionable {
+            r = r.mentionable(m);
+        }
+        self.bot.community(community_id).role(role_id).edit(r).await.map_err(err)
+    }
+    async fn order_roles(&self, community_id: &str, top_first: &[String]) -> anyhow::Result<()> {
+        let c = self.bot.community(community_id);
+        let roles: Vec<_> = top_first.iter().map(|id| c.role(id.as_str())).collect();
+        let refs: Vec<&_> = roles.iter().collect();
+        c.reorder_roles(&refs).await.map_err(err).map(|_| ())
+    }
+    async fn set_everyone(&self, community_id: &str, bits: u64) -> anyhow::Result<()> {
+        self.bot.community(community_id).set_everyone_permissions(vector_sdk::Permissions(bits)).await.map_err(err)
+    }
     async fn role_permissions(&self, community_id: &str, role_id: &str) -> Option<u64> {
         self.bot
             .community(community_id)
@@ -512,6 +800,8 @@ pub struct FakeState {
     /// the calls the bot joined
     pub calls: Vec<Arc<FakeVoice>>,
     pub role_perms: HashMap<String, u64>,
+    /// the layout `layout` reports; channels and roles not in it come from `channels` and `roles`
+    pub layout: Layout,
     next: u64,
 }
 
@@ -731,6 +1021,163 @@ impl Vector for Fake {
     }
     async fn avatar(&self, _npub: &str) -> Option<Vec<u8>> {
         None
+    }
+    async fn layout(&self, _community_id: &str) -> anyhow::Result<Layout> {
+        Ok(self.with(|s| {
+            let mut l = s.layout.clone();
+            for c in &s.channels {
+                if !l.channels.iter().any(|x| x.id == c.id) {
+                    l.channels.push(ChannelLayout {
+                        id: c.id.clone(),
+                        name: c.name.clone(),
+                        view: "chat".into(),
+                        ..Default::default()
+                    });
+                }
+            }
+            l.channels.retain(|x| s.channels.iter().any(|c| c.id == x.id));
+            for r in &s.roles {
+                if !l.roles.iter().any(|x| x.id == r.id) {
+                    l.roles.push(RoleLayout {
+                        id: r.id.clone(),
+                        name: r.name.clone(),
+                        permissions: s.role_perms.get(&r.id).copied().unwrap_or(0),
+                        ..Default::default()
+                    });
+                }
+            }
+            l.roles.retain(|x| s.roles.iter().any(|r| r.id == x.id));
+            for r in l.roles.iter_mut() {
+                r.members = s.member_roles.values().filter(|v| v.contains(&r.id)).count();
+            }
+            s.layout = l.clone();
+            l
+        }))
+    }
+    async fn make_channel(
+        &self,
+        c: &str,
+        name: &str,
+        view: &str,
+        category: Option<&str>,
+        topic: &str,
+        private: bool,
+    ) -> anyhow::Result<String> {
+        let id = self.create_channel(c, name, private).await?;
+        self.layout(c).await?;
+        self.with(|s| {
+            if let Some(x) = s.layout.channels.iter_mut().find(|x| x.id == id) {
+                x.view = view.into();
+                x.category = category.unwrap_or("").into();
+                x.topic = topic.into();
+                x.private = private;
+            }
+        });
+        Ok(id)
+    }
+    async fn edit_channel(&self, c: &str, channel_id: &str, edit: ChannelEdit) -> anyhow::Result<()> {
+        self.layout(c).await?;
+        self.with(|s| {
+            let Some(x) = s.layout.channels.iter_mut().find(|x| x.id == channel_id) else {
+                anyhow::bail!("no channel {channel_id}")
+            };
+            if let Some(n) = &edit.name {
+                x.name = n.clone();
+                if let Some(c) = s.channels.iter_mut().find(|c| c.id == channel_id) {
+                    c.name = n.clone();
+                }
+            }
+            if let Some(t) = edit.topic {
+                x.topic = t;
+            }
+            if let Some(k) = edit.category {
+                x.category = k;
+            }
+            if let Some(ro) = edit.read_only {
+                x.rules.retain(|r| r.kind != "everyone");
+                if ro {
+                    x.rules.push(Rule { kind: "everyone".into(), id: String::new(), allow: 0, deny: 1 << 14 });
+                }
+            }
+            Ok(())
+        })
+    }
+    async fn make_category(&self, _c: &str, name: &str) -> anyhow::Result<String> {
+        Ok(self.with(|s| {
+            s.next += 1;
+            let id = format!("k{}", s.next);
+            s.layout.categories.push(CategoryLayout { id: id.clone(), name: name.into() });
+            id
+        }))
+    }
+    async fn rename_category(&self, _c: &str, category_id: &str, name: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.layout.categories.iter_mut().filter(|k| k.id == category_id).for_each(|k| k.name = name.into())
+        });
+        Ok(())
+    }
+    async fn delete_category(&self, _c: &str, category_id: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.layout.categories.retain(|k| k.id != category_id);
+            s.layout.channels.iter_mut().filter(|c| c.category == category_id).for_each(|c| c.category.clear());
+        });
+        Ok(())
+    }
+    async fn set_rule(&self, c: &str, place_id: &str, _is_category: bool, rule: Rule) -> anyhow::Result<()> {
+        self.layout(c).await?;
+        self.with(|s| {
+            if let Some(x) = s.layout.channels.iter_mut().find(|x| x.id == place_id) {
+                x.rules.retain(|r| !(r.kind == rule.kind && r.id == rule.id));
+                if rule.allow != 0 || rule.deny != 0 {
+                    x.rules.push(rule);
+                }
+            }
+        });
+        Ok(())
+    }
+    async fn make_role(&self, c: &str, spec: RoleEdit) -> anyhow::Result<String> {
+        let role = self.create_role(c, spec.name.as_deref().unwrap_or("")).await?;
+        self.edit_role(c, &role.id, RoleEdit { name: None, ..spec }).await?;
+        Ok(role.id)
+    }
+    async fn edit_role(&self, c: &str, role_id: &str, spec: RoleEdit) -> anyhow::Result<()> {
+        self.layout(c).await?;
+        self.with(|s| {
+            if let Some(n) = &spec.name {
+                s.roles.iter_mut().filter(|r| r.id == role_id).for_each(|r| r.name = n.clone());
+            }
+            if let Some(p) = spec.permissions {
+                s.role_perms.insert(role_id.into(), p);
+            }
+            let Some(r) = s.layout.roles.iter_mut().find(|r| r.id == role_id) else {
+                anyhow::bail!("no role {role_id}")
+            };
+            if let Some(n) = spec.name {
+                r.name = n;
+            }
+            if let Some(p) = spec.permissions {
+                r.permissions = p;
+            }
+            if let Some(c) = spec.color {
+                r.color = c;
+            }
+            if let Some(h) = spec.hoist {
+                r.hoist = h;
+            }
+            if let Some(m) = spec.mentionable {
+                r.mentionable = m;
+            }
+            Ok(())
+        })
+    }
+    async fn order_roles(&self, c: &str, top_first: &[String]) -> anyhow::Result<()> {
+        self.layout(c).await?;
+        self.with(|s| s.layout.roles.sort_by_key(|r| top_first.iter().position(|x| *x == r.id).unwrap_or(usize::MAX)));
+        Ok(())
+    }
+    async fn set_everyone(&self, _c: &str, bits: u64) -> anyhow::Result<()> {
+        self.with(|s| s.layout.everyone = bits);
+        Ok(())
     }
     async fn create_channel(&self, _community_id: &str, name: &str, private: bool) -> anyhow::Result<String> {
         self.with(|s| {

@@ -50,11 +50,22 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Games | `games` `game <tictactoe\|connect4\|trivia\|slots>` `gamestats [member]` `gameboard [game]` |
 | Sentire | `sentire` `sentire invite` `sentire log` `sentire restart` `sentire install` (official: `sentire`, `sentire invite`) |
 | Dashboard | `dashboard` (DMs a sign-in link) |
+| MCP | `mcp` (how to connect an AI assistant) |
 | Owners | `update` `update now` `restorepoint` `restorepoint create [description]` `restorepoint rollback <n> confirm` `webhooks` `webhooks sync\|rotate\|test` |
 
 ## Dashboard
 
-Switch it on with `modules: {dashboard: true}`. It serves the same web dashboard as the Python bot (same pages, same JSON API, same sign-in by DM code or password), on `dashboard.host`/`dashboard.port`. Members, cases, bans, leveling, economy, tickets, role menus, giveaways, games, onboarding, the security cam, command limits, announcements, per-role access and the audit log work per community; owners also get settings (with import and export), updates, restore points and webhooks. The JSON-module marketplace page says its modules are built in instead.
+Switch it on with `modules: {dashboard: true}`. It serves the same web dashboard as the Python bot (same pages, same JSON API, same sign-in by DM code or password), on `dashboard.host`/`dashboard.port`. Members, cases, bans, leveling, economy, tickets, role menus, giveaways, games, onboarding, the security cam, command limits, announcements, per-role access and the audit log work per community; owners also get settings (with import and export), updates, restore points and webhooks. The Structure page (channels, categories, roles and per-channel permissions) works too. The JSON-module marketplace page says its modules are built in instead.
+
+With `verification.mode: captcha` the dashboard also serves the CAPTCHA page (`/verify/<link>`); with the dashboard off, the bot serves just that page on the same address.
+
+## MCP
+
+Switch on `modules: {mcp: true}` and an AI assistant (Claude or any MCP client) can manage your communities: channels, categories, roles, permissions, members, moderation, messages, modules and settings. It listens on `mcp.host`/`mcp.port` (`http://127.0.0.1:8770/mcp`) and wants `Authorization: Bearer <token>`; the token is in `data/mcp-token` (or `$VECTIQ_MCP_TOKEN`). For Claude Desktop and other stdio apps, add a server whose command is `vectiq --mcp`, run in the bot's folder. `mcp.read_only: true` leaves only the tools that look. Everything an assistant changes is in the dashboard's audit log as `mcp`.
+
+## Webhooks from outside
+
+With `webhooks.server.enabled: true` the bot serves a Discord-compatible webhook endpoint on `webhooks.server.host`/`port`: anything that posts to a Discord webhook (CI, Grafana, uptime monitors, scripts) can post to a Vector channel by using `https://your-host/api/webhooks/<id>/<token>`. Slack-format bodies go to `…/slack` and GitHub deliveries to `…/github`. Hooks declared under `webhooks.hooks` are made on start and their URLs DMed to the owners; `/admin/webhooks` makes more with the key in `$WEBHOOKS_ADMIN_KEY`.
 
 ## Develop
 

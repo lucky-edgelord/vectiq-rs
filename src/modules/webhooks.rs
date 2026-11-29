@@ -2,8 +2,8 @@
 //!
 //! Each entry under `webhooks.hooks` becomes a webhook on the named channel. Vectiq creates the missing ones on
 //! start (and on `!webhooks sync`), DMs the secret URL to whoever `notify` names, and mirrors the listed Vectiq
-//! events into the channel. The HTTP endpoint that outside tools post to comes with the web server
-//! (`webhooks.server`), which shares this store with the Python SDK's `vector-webhooks` server.
+//! events into the channel. With `webhooks.server.enabled` it also serves the Discord-compatible endpoint outside tools post
+//! to ([`crate::web::hooks`]); the store is shared with the Python SDK's `vector-webhooks` server.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -25,6 +25,7 @@ pub struct State {
     store: OnceLock<Option<Arc<Store>>>,
     /// hook name -> (community, channel)
     resolved: Mutex<HashMap<String, (String, ChannelInfo)>>,
+    serving: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Clone, Debug)]
@@ -296,6 +297,13 @@ impl Module for Webhooks {
     async fn on_event(&self, bot: &Arc<Bot>, event: &Event) {
         if let Event::Ready = event {
             sync(bot).await;
+            let serve = bot.config().bool("webhooks.server.enabled", false) && bot.vector.sdk().is_some();
+            let once = !bot.state::<State>().serving.swap(true, std::sync::atomic::Ordering::SeqCst);
+            if serve && once {
+                if let Err(e) = crate::web::hooks::serve(bot.clone()).await {
+                    tracing::error!("webhook server couldn't start: {e:#}");
+                }
+            }
         }
     }
     async fn start(&self, bot: &Arc<Bot>) {

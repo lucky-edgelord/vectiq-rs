@@ -24,6 +24,9 @@ struct Cli {
     /// List the restore points, then exit.
     #[arg(long)]
     restore_points: bool,
+    /// Speak MCP over stdio and pass it to the running bot (for Claude Desktop and other stdio apps).
+    #[arg(long)]
+    mcp: bool,
 }
 
 #[tokio::main]
@@ -33,6 +36,7 @@ async fn main() -> std::process::ExitCode {
             tracing_subscriber::EnvFilter::try_from_env("VECTIQ_LOG")
                 .unwrap_or_else(|_| "info,vector_core=warn,nostr=warn".into()),
         )
+        .with_writer(std::io::stderr)
         .init();
     match start(Cli::parse()).await {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -74,6 +78,15 @@ async fn start(cli: Cli) -> anyhow::Result<()> {
             println!("{:>2}  {}  {:<9}  {:>8}  {}", n + 1, p.when(), p.kind, vectiq::backup::size(p.size), p.label);
         }
         return Ok(());
+    }
+    if cli.mcp {
+        let c = &config;
+        let host = c.str("mcp.host", "127.0.0.1");
+        let host = if host == "0.0.0.0" || host == "::" { "127.0.0.1".to_string() } else { host };
+        let url = format!("http://{host}:{}{}", c.i64("mcp.port", 8770), c.str("mcp.path", "/mcp"));
+        let env_tok = c.env_var(&c.str("mcp.token_env", "VECTIQ_MCP_TOKEN"));
+        let token = if env_tok.is_empty() { vectiq::mcp::token_file(&c.data_dir)? } else { env_tok };
+        return vectiq::mcp::bridge(&url, &token).await;
     }
     if cli.check {
         println!("✅ {} is fine; database at schema {}", cfg_path.display(), db.version().await?);
