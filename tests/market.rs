@@ -592,3 +592,136 @@ mod fable_game {
         assert!(fake.last().starts_with("❌ **reset** costs"), "{}", fake.last());
     }
 }
+
+mod quantum_lab {
+    use super::*;
+    use vectiq::modules::market::quantum::{circuit_from, convert, options, qtext, render, results, sim};
+
+    fn probs(qc: &sim::Circuit) -> Vec<(String, f64)> {
+        sim::probabilities(qc).unwrap().into_iter().map(|(k, v)| (k, (v * 1e6).round() / 1e6)).collect()
+    }
+
+    #[test]
+    fn every_format_makes_the_same_bell_pair() {
+        let bell = vec![("00".to_string(), 0.5), ("11".to_string(), 0.5)];
+        for (syn, code) in [
+            ("q", "H-X#0-M\nI-X#1-M"),
+            ("", "H-X#0\nI-X#1"),
+            ("qasm", "OPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nh q[0];\ncx q[0], q[1];"),
+            ("", "OPENQASM 2.0;\nqreg q[2];\ncreg c[2];\nh q[0];\ncx q[0],q[1];\nmeasure q -> c;"),
+            ("python", "from microqiskit import QuantumCircuit\nqc = QuantumCircuit(2)\nqc.h(0)\nqc.cx(0, 1)"),
+            ("", "h 0\ncx 0 1"),
+        ] {
+            let (c, fmt, _) = circuit_from(syn, code, 12, 500).unwrap_or_else(|e| panic!("{syn}: {e}"));
+            assert_eq!(probs(&c), bell, "{syn} {fmt}");
+        }
+        let (c, _, _) = circuit_from("q", "H-X#0-RZ(pi/2)-M\nI-X#1-I-------M", 12, 500).unwrap();
+        for t in ["qasm", "qasm2", "python", "q", "diagram"] {
+            assert!(!convert(&c, t).trim().is_empty(), "{t}");
+        }
+        let q2 = convert(&c, "qasm2");
+        assert!(q2.contains("qreg q[2];") && q2.contains("measure q[0] -> c[0];"), "{q2}");
+        let (back, _, _) = circuit_from("qasm", &convert(&c, "qasm"), 12, 500).unwrap();
+        assert_eq!(back.data, c.data);
+        let (back, _, _) = circuit_from("python", &convert(&c, "python"), 12, 500).unwrap();
+        assert_eq!(
+            back.data.iter().map(|o| &o.name).collect::<Vec<_>>(),
+            c.data.iter().map(|o| &o.name).collect::<Vec<_>>()
+        );
+        assert!(qtext::to_text(&qtext::from_text("H-X#0-M\nI-X#1-M").unwrap())
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("I-X#1"));
+        let d = c.draw();
+        assert!(d.contains("[H]") && d.contains("(+)") && d.contains("[RZ(pi/2)]") && d.contains("[M]"), "{d}");
+    }
+
+    #[test]
+    fn console_options_and_snippets() {
+        let (ops, n) = qtext::apply_console(&[], 1, "h 0; cx 0 1; rz pi/2 1; measure").unwrap();
+        assert_eq!((n, ops.last().unwrap().clone()), (2, json!(["measure_all"])));
+        for bad in ["cx 0", "rz 0", "frob 1", "h"] {
+            assert!(qtext::apply_console(&[], 1, bad).is_err(), "{bad}");
+        }
+        let (o, t) = options("shots=50 seed=3 -> qiskit").unwrap();
+        assert_eq!((o.shots, o.seed, t.as_deref()), (Some(50), Some(3), Some("python")));
+        for bad in [
+            "import os",
+            "open('x')",
+            "(1).__class__",
+            "while 1: pass",
+            "QuantumCircuit(40)",
+            "__import__('os')",
+            "[x for x in range(3)]",
+            "qc = QuantumCircuit(1)\nqc.__dict__",
+        ] {
+            assert!(circuit_from("python", bad, 12, 500).is_err(), "python accepted {bad:?}");
+        }
+        let code = "qc = QuantumCircuit(3, 3)\nqc.h(0)\nfor i in range(2):\n    qc.cx(i, i + 1)\nqc.measure_all()\nprint(simulate(qc, 100, 'counts', seed=1))";
+        let (c, _, printed) = circuit_from("python", code, 12, 500).unwrap();
+        assert!(c.data.len() == 6 && printed.contains("'000'"), "{printed}");
+        let code = "from math import pi\nqc = QuantumCircuit(1)\nqc.ry(pi/3, 0)\nsv = simulate(qc, get='statevector')\nprint(f\"{abs(sv[0])**2:.3f}\", len(sv), 2**3, 7//2, -7//2, 7 % 3, [1, 2][-1], 'ab'.upper())\nif qc.num_qubits == 1 and not False:\n    print({'a': 1}.get('a'), round(2.5), sorted([3, 1]))";
+        let (_, _, printed) = circuit_from("python", code, 12, 500).unwrap();
+        assert_eq!(printed, "0.750 2 8 3 -4 1 2 AB\n1 2 [1, 3]\n");
+    }
+
+    #[test]
+    fn bloch_vectors_and_the_picture() {
+        let r = std::f64::consts::FRAC_1_SQRT_2;
+        let v = sim::bloch_vectors(&[(r, 0.0), (r, 0.0)], 1)[0];
+        assert!((v.0 - 1.0).abs() < 1e-6 && v.1.abs() < 1e-6 && v.2.abs() < 1e-6);
+        let v = sim::bloch_vectors(&[(0.0, 0.0), (1.0, 0.0)], 1)[0];
+        assert!((v.2 + 1.0).abs() < 1e-6);
+        let v = sim::bloch_vectors(&[(r, 0.0), (0.0, 0.0), (0.0, 0.0), (r, 0.0)], 2)[0];
+        assert!(v.0.abs() < 1e-9 && v.1.abs() < 1e-9 && v.2.abs() < 1e-9);
+        let (c, _, _) = circuit_from("q", "H-X#0-I---M\nI-X#1-X#0-M\nI-I---X#1-M", 12, 500).unwrap();
+        let (dist, measured, chart, state) = results(&c, 256, Some(1)).unwrap();
+        assert!(measured && dist.keys().cloned().collect::<Vec<_>>() == vec!["000".to_string(), "111".into()]);
+        let png = render::card(&c, &dist, &state, &render::Fonts::load(None), "GHZ", &chart, 4).unwrap();
+        let im = image::load_from_memory(&png).unwrap();
+        assert!(im.width() == 1080 && im.height() == 1440 && png.len() < 900_000, "{}", png.len());
+        let lines = std::iter::once("h 0".to_string())
+            .chain((1..12).map(|k| format!("cx 0 {k}")))
+            .chain(["measure".to_string()])
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (big, _, _) = circuit_from("", &lines, 12, 500).unwrap();
+        let (dist, _, chart, state) = results(&big, 128, Some(1)).unwrap();
+        let png = render::card(&big, &dist, &state, &render::Fonts::load(None), "Twelve", &chart, 4).unwrap();
+        assert!(png.len() < 900_000);
+    }
+
+    #[tokio::test]
+    async fn qc_in_chat() {
+        let dir = std::env::temp_dir().join(format!("vq-q-{}", rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (bot, fake) = rig(
+            modules::all(),
+            &format!("modules: {{quantum: true}}\nquantum: {{assets_url: \"{}\"}}\n", dir.display()),
+        )
+        .await;
+        bot.dispatch(say(MEMBER, "!qc h 0")).await;
+        bot.dispatch(say(MEMBER, "!qc cx 0 1")).await;
+        assert!(fake.sent().iter().any(|s| matches!(s, Sent::File { filename, .. } if filename == "quantum.png")));
+        assert!(
+            fake.texts().iter().any(|t| t.contains("`00` 50.0%") && t.contains("`11` 50.0%")),
+            "{:?}",
+            fake.texts()
+        );
+        bot.dispatch(say(MEMBER, "!qc -> qasm")).await;
+        assert!(fake.last().contains("cx q[0], q[1];"), "{}", fake.last());
+        bot.dispatch(say(MEMBER, "!qc explain h")).await;
+        assert_eq!(fake.last(), "ℹ️ **h**: Hadamard: makes a fair blend of 0 and 1.");
+        bot.dispatch(say(MEMBER, "!qc text\n```\nH-X#0-M\nI-X#1-M\n```")).await;
+        assert!(
+            fake.last().contains("Measured, 1,024 shots") && fake.last().contains("q[0]  entangled"),
+            "{}",
+            fake.last()
+        );
+        bot.dispatch(say(MEMBER, "!qc reset")).await;
+        bot.dispatch(say(MEMBER, "!qc run")).await;
+        assert_eq!(fake.last(), "❌ Your circuit is empty. Start with `!qc h 0`.");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
