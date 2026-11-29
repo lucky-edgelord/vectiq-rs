@@ -439,3 +439,156 @@ mod visual_novel {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+mod fable_game {
+    use super::*;
+    use std::collections::HashSet;
+    use vectiq::modules::market::fable::{self, merge_group, steal_chance, wait, window, Store, CATALOG, ODDS};
+
+    #[test]
+    fn engine_and_store_like_python() {
+        assert!(CATALOG.chars.len() >= 2000 && (1..=5).all(|s| !CATALOG.by_stars[&s].is_empty()));
+        let mut rng = rand::thread_rng();
+        let n = 50_000;
+        let mut cnt = [0usize; 6];
+        for _ in 0..n {
+            cnt[CATALOG.roll_stars(&mut rng, 1) as usize] += 1;
+        }
+        for (s, p) in ODDS {
+            assert!((cnt[s as usize] as f64 / n as f64 * 100.0 - p as f64).abs() < 1.5, "{s}: {}", cnt[s as usize]);
+        }
+        assert!((0..500).all(|_| CATALOG.roll_stars(&mut rng, 4) >= 4));
+        let naruto = CATALOG.find("naruto uzumaki", 8);
+        assert!(naruto[0].name.to_lowercase().contains("naruto"));
+        assert_eq!((steal_chance(1, 0.0), steal_chance(5, 0.0), steal_chance(1, 8.0)), (50, 1, 75));
+        assert_eq!((steal_chance(1, 40.0), steal_chance(3, 15.0)), (90, 65));
+        assert!(window(100.0, 0.0, 1.0).0 && !window(100.0, 50.0, 1.0).0 && window(4000.0, 100.0, 1.0).0);
+        assert_eq!(wait(3700.0), "1h 01m");
+        let ones: Vec<_> = CATALOG.by_stars[&1].iter().take(6).cloned().collect();
+        assert_eq!(merge_group(&ones, 2, &HashSet::new()).unwrap().len(), 5);
+        assert!(merge_group(&ones[..4], 2, &HashSet::new()).is_none());
+        assert!(merge_group(&ones[..5], 2, &HashSet::from([ones[0].id])).is_none());
+        let dir = std::env::temp_dir().join(format!("vq-fable-{}", rand::random::<u32>()));
+        let s = Store::open(&dir.join("fable.db")).unwrap();
+        let (a, b) = (ones[0].id, ones[1].id);
+        assert!(
+            s.claim("g", a, "u1")
+                && !s.claim("g", a, "u2")
+                && s.owner("g", a).as_deref() == Some("u1")
+                && s.owner("h", a).is_none()
+        );
+        s.transfer("g", a, "u2");
+        assert!(s.owned_by("g", "u2") == vec![a] && s.owned_by("g", "u1").is_empty());
+        s.release("g", a);
+        assert!(s.owner("g", a).is_none());
+        assert_eq!((s.add_coins("g", "u1", 50), s.add_coins("g", "u1", -20)), (50, 30));
+        s.player("g", "u1", "Ann");
+        s.update("g", "u1", &[("rolls_used", 3.0)]);
+        let p = s.player("g", "u1", "");
+        assert_eq!((p.rolls_used, p.name.as_str()), (3, "Ann"));
+        s.wish("g", "u1", b, true);
+        assert!(s.wishers("g", b) == vec!["u1".to_string()] && s.wishes("g", "u1") == vec![b]);
+        s.wish("g", "u1", b, false);
+        assert!(s.wishes("g", "u1").is_empty());
+        s.claim("g", b, "u1");
+        s.set_party("g", "u1", 2, Some(b));
+        assert_eq!(s.party("g", "u1").get(&2), Some(&b));
+        s.set_party("g", "u1", 2, None);
+        assert!(s.party("g", "u1").is_empty());
+        s.add_roll("m1", "g", "c1", b, "u1");
+        assert!(s.roll("m1").unwrap().char_id == b && s.latest_roll("c1").unwrap().message_id == "m1");
+        assert!(s.mark_claimed("m1", "u2") && !s.mark_claimed("m1", "u3"));
+        s.log("g", "u1", "claim", Some(b));
+        assert!(s.stats(Some("g"))[3] >= 1 && !s.recent(10).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn roll_claim_collect_and_trade() {
+        let (bot, fake) = rig(modules::all(), "modules: {fable: true}\nfable: {claim_cooldown_hours: 0}\n").await;
+        let alice = "npub1aliceaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        fake.with(|s| s.members.push(alice.into()));
+        bot.dispatch(say(MEMBER, "!roll")).await;
+        let card = fake.texts().into_iter().find(|t| t.contains("React here to claim")).expect("a roll");
+        assert!(card.contains("9 roll(s) left"), "{card}");
+        let last = fake
+            .sent()
+            .into_iter()
+            .rev()
+            .find_map(|s| {
+                if let Sent::React { message, emoji, .. } = s {
+                    (emoji == "💖").then_some(message)
+                } else {
+                    None
+                }
+            })
+            .expect("claim emoji");
+        bot.handle(Event::Reaction {
+            chat_id: "c1".into(),
+            community_id: Some("g1".into()),
+            message_id: last,
+            emoji: "💖".into(),
+            by: MEMBER.into(),
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(fake.texts().iter().any(|t| t.starts_with("✅") && t.contains("claimed")), "{:?}", fake.texts());
+        bot.dispatch(say(MEMBER, "!harem")).await;
+        assert!(fake.last().contains("characters (1)"), "{}", fake.last());
+        bot.dispatch(say(MEMBER, "!wish add naruto uzumaki")).await;
+        assert!(
+            fake.last().starts_with("✅ Wishing for **") && fake.last().to_lowercase().contains("naruto"),
+            "{}",
+            fake.last()
+        );
+        bot.dispatch(say(MEMBER, "!tu")).await;
+        assert!(fake.last().contains("**9/10**") && fake.last().contains("Characters"), "{}", fake.last());
+        // a trade with someone: they confirm with ✅
+        let st = fable::store(&bot).unwrap();
+        let mine = st.owned_by("g1", MEMBER)[0];
+        let theirs = CATALOG.by_stars[&1].iter().find(|c| st.owner("g1", c.id).is_none()).unwrap().clone();
+        st.claim("g1", theirs.id, alice);
+        let my_name = CATALOG.by_id[&mine].name.clone();
+        bot.dispatch(say(MEMBER, &format!("!trade nostr:{alice} {my_name} / {}", theirs.name))).await;
+        let offer = fake
+            .sent()
+            .into_iter()
+            .rev()
+            .find_map(|s| {
+                if let Sent::Message { id, text, .. } = s {
+                    text.contains("Trade offer").then_some(id)
+                } else {
+                    None
+                }
+            })
+            .expect("an offer");
+        bot.handle(Event::Reaction {
+            chat_id: "c1".into(),
+            community_id: Some("g1".into()),
+            message_id: offer.clone(),
+            emoji: "✅".into(),
+            by: MEMBER.into(),
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(st.owner("g1", mine).as_deref(), Some(MEMBER), "only the other side can accept");
+        bot.handle(Event::Reaction {
+            chat_id: "c1".into(),
+            community_id: Some("g1".into()),
+            message_id: offer,
+            emoji: "✅".into(),
+            by: alice.into(),
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(
+            (st.owner("g1", mine).as_deref(), st.owner("g1", theirs.id).as_deref()),
+            (Some(alice), Some(MEMBER))
+        );
+        assert!(fake.texts().iter().any(|t| t.contains("Traded **")));
+        bot.dispatch(say(MEMBER, "!fbuy nothing")).await;
+        assert_eq!(fake.last(), "❌ No such item. See `!fshop`.");
+        bot.dispatch(say(MEMBER, "!fbuy reset")).await;
+        assert!(fake.last().starts_with("❌ **reset** costs"), "{}", fake.last());
+    }
+}
