@@ -103,7 +103,7 @@ async fn start(cli: Cli) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     let (data_dir, invites) = (config.data_dir.clone(), config.invite_urls.clone());
     let mut all = modules::all();
-    let json = vectiq::jsonmods::load_beside(&config.data_dir, &all);
+    let json = vectiq::jsonmods::load_beside(&config.data_dir, &all, config.bool("marketplace.allow_code", false));
     for m in &json {
         tracing::info!("JSON module: {} ({})", m.title(), m.id());
     }

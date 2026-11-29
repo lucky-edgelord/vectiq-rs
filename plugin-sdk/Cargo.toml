@@ -1,0 +1,12 @@
+[package]
+name = "vectiq-plugin"
+version = "0.1.0"
+edition = "2021"
+description = "Write Vectiq plugins in Rust: WebAssembly components for the Vectiq bot (wit/plugin.wit)."
+license = "MIT"
+
+[dependencies]
+wit-bindgen = "0.63"
+serde_json = "1"
+
+[workspace]

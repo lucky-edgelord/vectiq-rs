@@ -35,7 +35,8 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Web dashboard (every page, same JSON API, so the same app) | ✅ |
 | MCP server (`vectiq --mcp` for stdio apps) | ✅ (no JSON-module tools) |
 | JSON modules without code (commands, autoresponders, timers, settings), from `data/json-modules` | ✅ |
-| Marketplace page: browse, check, install, update, remove and export JSON modules, live (no restart) | ✅ (modules with Python can't run here; the marketplace's own are built in, and *Get* switches one on) |
+| Marketplace page: browse, check, install, update, remove and export JSON modules, live (no restart) | ✅ (Python code can't run here: the marketplace's own code modules are built in, and other modules run here when they carry a WebAssembly build) |
+| Code modules from anyone: WebAssembly plugins (`wit/plugin.wit`), sandboxed with declared permissions, behind *Allow modules with code* | ✅ (new in the Rust bot; see [writing-plugins.md](writing-plugins.md)) |
 | Marketplace data modules (Magic 8-ball, Good vibes, Server rules, Daily question, FAQ helper) | ✅ (as JSON modules) |
 | Marketplace code modules, built in: AI automod, Fable, Run code (Piston), Anime reactions, Visual Novel, Quantum Lab, Kitsune, Vectoria | ✅ (same ids, settings and commands; switch on under Settings > Modules) |
 | Kitsune: text and lip-synced video answers (NovelAI voice, ffmpeg), memory, votes, `!kitprofile` | ✅ (moods come from the keyword guesser; the `distilbert` choice uses it too. Sentences split on punctuation, Python's own fallback when NLTK's model isn't there) |

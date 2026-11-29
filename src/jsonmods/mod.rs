@@ -542,7 +542,87 @@ pub fn fields(module: &Value) -> Vec<Value> {
 }
 
 /// Every installed JSON module without code, ready to run. `builtin` are the ids (and command names) taken already.
-pub fn load(data_dir: &Path, builtin_ids: &[&str], taken: &[String]) -> Vec<Arc<dyn Module>> {
+/// Where an installed module's plugin lives.
+pub fn wasm_path(data_dir: &Path, id: &str) -> std::path::PathBuf {
+    data_dir.join(FOLDER).join(".wasm").join(format!("{id}.wasm"))
+}
+
+/// Why a checked module can't run here, without loading it (None when it can).
+pub fn unloadable(module: &Value, data_dir: &Path, allow_code: bool) -> Option<String> {
+    let has_wasm = module.get("wasm").is_some_and(Value::is_object);
+    if module.get("code").is_some() && !has_wasm {
+        return Some("this module runs Python only, which this build doesn't; skipped".into());
+    }
+    if !has_wasm {
+        return None;
+    }
+    if !allow_code {
+        return Some(
+            "its plugin runs code, and modules with code are off (Settings → Marketplace → Allow modules with code)"
+                .into(),
+        );
+    }
+    let path = wasm_path(data_dir, module["id"].as_str().unwrap_or(""));
+    match std::fs::read(&path) {
+        Err(_) => Some(format!("its plugin file {} is missing", path.display())),
+        Ok(b) if fmt::digest(&b) != module["wasm"]["sha256"].as_str().unwrap_or("") => {
+            Some("its plugin file doesn't match its checksum, so it wasn't run".into())
+        }
+        Ok(_) => None,
+    }
+}
+
+/// A module ready to run, what it skipped, and the command names it took.
+pub type Built = (Arc<dyn Module>, Vec<String>, Vec<String>);
+
+/// A checked module ready to run: its JSON parts, and its WebAssembly plugin if it has one.
+/// Returns the module, what was skipped (commands another module has) and the command names it took.
+pub fn build(module: &Value, data_dir: &Path, taken: &[String], allow_code: bool) -> Result<Built, String> {
+    let id = module["id"].as_str().unwrap_or("");
+    let has_wasm = module.get("wasm").is_some_and(Value::is_object);
+    if let Some(why) = unloadable(module, data_dir, allow_code) {
+        return Err(why);
+    }
+    let dm = DataModule::new(module.clone(), taken);
+    let mut skipped = dm.skipped.clone();
+    let mut names: Vec<String> = vec![];
+    for c in dm.module["commands"].as_array().into_iter().flatten() {
+        names.push(c["name"].as_str().unwrap_or("").to_string());
+        names.extend(strs(&c["aliases"]));
+    }
+    if !has_wasm {
+        return Ok((Arc::new(Runner(dm)), skipped, names));
+    }
+    let path = wasm_path(data_dir, id);
+    let bytes = std::fs::read(&path).map_err(|e| format!("its plugin file {} can't be read: {e}", path.display()))?;
+    if fmt::digest(&bytes) != module["wasm"]["sha256"].as_str().unwrap_or("") {
+        return Err("its plugin file doesn't match its checksum, so it wasn't run".into());
+    }
+    // its own commands give way to ones another module already has, like a JSON module's do
+    let mut m = module.clone();
+    if let Some(cmds) = m["wasm"]["commands"].as_array_mut() {
+        cmds.retain(|c| {
+            let all: Vec<String> =
+                std::iter::once(c["name"].as_str().unwrap_or("").to_string()).chain(strs(&c["aliases"])).collect();
+            match all.iter().find(|n| taken.contains(n) || names.contains(n)) {
+                Some(clash) => {
+                    skipped.push(format!("{}: !{clash} already belongs to another module", all[0]));
+                    false
+                }
+                None => {
+                    names.extend(all.iter().cloned());
+                    true
+                }
+            }
+        });
+    }
+    let data = Some(Runner(dm));
+    let plugin = crate::wasm::load(&m, &bytes, data_dir, data).map_err(|e| e.to_string())?;
+    crate::wasm::plugin::keep(&plugin);
+    Ok((Arc::new(crate::wasm::PluginModule(plugin)), skipped, names))
+}
+
+pub fn load(data_dir: &Path, builtin_ids: &[&str], taken: &[String], allow_code: bool) -> Vec<Arc<dyn Module>> {
     let dir = data_dir.join(FOLDER);
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .into_iter()
@@ -573,20 +653,17 @@ pub fn load(data_dir: &Path, builtin_ids: &[&str], taken: &[String]) -> Vec<Arc<
             tracing::warn!("{}: the file says its id is {id}", path.display());
             continue;
         }
-        if module.get("code").is_some() {
-            tracing::info!("{id}: this JSON module runs Python, which this build doesn't; skipped");
-            continue;
+        match build(&module, data_dir, &taken, allow_code) {
+            Ok((m, skipped, names)) => {
+                taken.extend(names);
+                for s in &skipped {
+                    tracing::warn!("{id}: {s}");
+                }
+                meta.push(meta_of(&module, &skipped));
+                out.push(m);
+            }
+            Err(why) => tracing::info!("{id}: {why}"),
         }
-        let dm = DataModule::new(module.clone(), &taken);
-        for c in dm.module["commands"].as_array().into_iter().flatten() {
-            taken.push(c["name"].as_str().unwrap_or("").to_string());
-            taken.extend(strs(&c["aliases"]));
-        }
-        for s in &dm.skipped {
-            tracing::warn!("{id}: {s}");
-        }
-        meta.push(meta_of(&module, &dm.skipped));
-        out.push(Arc::new(Runner(dm)));
     }
     for m in meta {
         let id = m["name"].as_str().unwrap_or("").to_string();
@@ -596,7 +673,7 @@ pub fn load(data_dir: &Path, builtin_ids: &[&str], taken: &[String]) -> Vec<Arc<
 }
 
 /// [`load`], next to these built-in modules (their ids and command names are taken).
-pub fn load_beside(data_dir: &Path, builtin: &[Arc<dyn Module>]) -> Vec<Arc<dyn Module>> {
+pub fn load_beside(data_dir: &Path, builtin: &[Arc<dyn Module>], allow_code: bool) -> Vec<Arc<dyn Module>> {
     let ids: Vec<&str> = builtin.iter().map(|m| m.id()).filter(|i| !i.is_empty()).collect();
     let mut taken = vec![];
     for m in builtin {
@@ -605,5 +682,5 @@ pub fn load_beside(data_dir: &Path, builtin: &[Arc<dyn Module>]) -> Vec<Arc<dyn 
             taken.extend(c.aliases.iter().map(|a| a.to_string()));
         }
     }
-    load(data_dir, &ids, &taken)
+    load(data_dir, &ids, &taken, allow_code)
 }

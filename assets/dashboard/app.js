@@ -1585,20 +1585,29 @@ function moduleFacts(c, base) {
       c.warnings.length ? h("details", null, h("summary", null, `${c.warnings.length} more note${c.warnings.length === 1 ? "" : "s"}`), h("ul", { class: "faint" }, c.warnings.map((w) => h("li", null, w)))) : null);
   }
   const m = c.module;
-  const counts = [m.commands.length && plural(m.commands.length, "command"), m.autoresponders && plural(m.autoresponders, "autoresponder"),
-    m.timers && plural(m.timers, "timer"), m.files.length && plural(m.files.length, "code file")].filter(Boolean).join(" · ");
+  const runs = m.runs || (m.kind === "code" ? ["python"] : []);
+  const cmds = [...m.commands, ...(m.plugin_commands || [])];
+  // the bot says what it runs: the Python bot runs Python code, the Rust bot WebAssembly plugins
+  const sandboxed = c.runtime === "wasm" && runs.includes("wasm");
+  const counts = [cmds.length && plural(cmds.length, "command"), m.autoresponders && plural(m.autoresponders, "autoresponder"),
+    m.timers && plural(m.timers, "timer"), !sandboxed && m.files.length && plural(m.files.length, "code file"),
+    sandboxed && "a WebAssembly plugin"].filter(Boolean).join(" · ");
   return h("div", { class: "stack" },
     gallery(m.images, base),
     h("div", { class: "row wrap" }, modIcon(m, base), kindPill(m.kind), pill(`v${m.release}`), m.author ? h("span", { class: "faint" }, `by ${m.author}`) : null, m.license ? h("span", { class: "faint" }, m.license) : null),
     h("p", { style: { margin: 0 } }, m.description || m.summary),
     counts ? h("div", { class: "faint" }, counts) : null,
-    m.commands.length ? h("div", { class: "row wrap" }, m.commands.map((x) => h("code", { class: "chip-code" }, `!${x}`))) : null,
+    cmds.length ? h("div", { class: "row wrap" }, cmds.map((x) => h("code", { class: "chip-code" }, `!${x}`))) : null,
     m.settings.length ? h("div", { class: "faint" }, `Settings you can change afterwards: ${m.settings.join(", ")}.`) : null,
     c.replaces && c.replaces.length ? h("div", { class: "note" }, `It does the same job as ${c.replaces.join(", ")}: switching it on switches that off.`) : null,
-    m.kind === "code" ? h("div", { class: "note warn" }, h("b", null, "This module runs Python on the bot's computer. "),
+    m.kind === "code" && sandboxed ? h("div", { class: "note warn" }, h("b", null, "This module runs a WebAssembly plugin. "),
+      "It runs in a sandbox and can only do what it asked for:",
+      h("ul", { style: { margin: "6px 0 0" } }, (m.permissions || []).map((p) => h("li", null, p)))) : null,
+    m.kind === "code" && !sandboxed && runs.includes("python") ? h("div", { class: "note warn" }, h("b", null, "This module runs Python on the bot's computer. "),
       "It can do anything the bot can. Install it only if you trust where it came from.",
       h("div", { class: "faint mono", style: { marginTop: "6px" } }, m.files.join("  ")),
       m.packages.length ? h("div", { class: "faint" }, `It needs: ${m.packages.join(", ")}`) : null) : null,
+    runs.length > 1 ? h("div", { class: "faint" }, "It comes in two builds: Python for the Python bot, and a WebAssembly plugin for the Rust bot.") : null,
     c.blocked ? h("div", { class: "note warn" }, c.blocked) : null,
     c.installed_release ? h("div", { class: "faint" }, `Version ${c.installed_release} is installed; this replaces it and keeps its settings.`) : null,
     c.warnings.length ? h("details", null, h("summary", null, `${c.warnings.length} note${c.warnings.length === 1 ? "" : "s"} from the checker`), h("ul", { class: "faint" }, c.warnings.map((w) => h("li", null, w)))) : null);
@@ -1613,7 +1622,7 @@ async function marketplace(main) {
   const install = (body, label, kind) => ({ label, kind: kind === "code" ? "danger" : "primary", after: reloadMe,
     run: async () => { const r = await api("POST", "/api/library/install", body); toast(r.message); } });
   const lib = await api("GET", "/api/library");
-  const intro = "Modules are single JSON files: commands, autoresponders and timers (and sometimes Python). Get them from a marketplace, share yours, or write one.";
+  const intro = "Modules are single JSON files: commands, autoresponders and timers, and sometimes code (Python, or a sandboxed WebAssembly plugin). Get them from a marketplace, share yours, or write one.";
 
   if (tab === "browse") {
     const fresh = S.route[2] === "fresh";
@@ -1647,7 +1656,7 @@ async function marketplace(main) {
           h("div", { class: "row", style: { marginTop: "auto", paddingTop: "10px" } },
             e.installed_release && !e.update ? pill("installed", "green") : null, e.update ? pill(`you have v${e.installed_release}`, "yellow") : null,
             h("span", { class: "grow" }), btn("Details", () => details(e, label), "ghost sm"),
-            e.blocked ? pill(e.kind === "code" ? "code is off" : "name taken", "yellow")
+            e.blocked ? pill(e.kind !== "code" ? "name taken" : e.runs_here === false ? "not for this bot" : "code is off", "yellow")
               : !e.installed_release || e.update ? btn(label, () => details(e, label), "primary sm") : null));
       }) : empty(d.error ? "Nothing to show." : "No module matches."));
     };
@@ -1657,7 +1666,10 @@ async function marketplace(main) {
         h("p", { class: "faint", style: { marginBottom: 0 } }, `Looking in ${d.repo} (${d.branch}). Change it in `, h("a", { href: "#/settings/marketplace" }, "Settings → Marketplace"), "."))
         : h("p", { class: "faint" }, `From github.com/${d.repo}. Each file is checked against the marketplace's checksum before it's used.`),
       h("div", { class: "stack", style: { marginBottom: "12px" } }, q, chips), list,
-      !d.allow_code && d.modules.some((e) => e.kind === "code") ? h("p", { class: "faint" }, "Modules that run code can't be installed until an owner turns on Settings → Marketplace → Allow modules with code.") : null);
+      !d.allow_code && d.modules.some((e) => e.kind === "code" && e.runs_here !== false) ? h("p", { class: "faint" }, "Modules that run code can't be installed until an owner turns on Settings → Marketplace → Allow modules with code.") : null,
+      d.modules.some((e) => e.runs_here === false) ? h("p", { class: "faint" }, d.runtime === "wasm"
+        ? "“Not for this bot” modules only come as Python, for the Python version of Vectiq."
+        : "“Not for this bot” modules only come as WebAssembly plugins, for the Rust version of Vectiq.") : null);
     draw();
     return;
   }
@@ -1698,6 +1710,8 @@ async function marketplace(main) {
         h("div", { class: "faint", style: { fontSize: "13px" } }, m.summary || "", m.source ? ` · ${m.source.replace(/^file /, "from ").replace(/^marketplace /, "from ")}` : ""),
         m.commands.length ? h("div", { class: "row wrap", style: { marginTop: "4px" } }, m.commands.map((x) => h("code", { class: "chip-code" }, `!${x}`))) : null,
         m.problem ? h("div", { class: "bad", style: { fontSize: "13px" } }, `⚠ ${m.problem}`) : null,
+        m.permissions && m.permissions.length ? h("details", { class: "faint", style: { fontSize: "13px" } }, h("summary", null, "What its plugin may do"),
+          h("ul", { style: { margin: "4px 0 0" } }, m.permissions.map((p) => h("li", null, p)))) : null,
         m.skipped.length ? h("div", { class: "faint", style: { fontSize: "13px" } }, `Not added: ${m.skipped.join("; ")}`) : null),
       m.problem ? null : toggle(m.on, (v) => setOn(m, v), { "aria-label": `${m.name} on or off` }),
       !m.problem && m.settings ? h("a", { class: "btn ghost sm", href: `#/settings/plugin-${encodeURIComponent(m.id)}` }, "Settings") : null,

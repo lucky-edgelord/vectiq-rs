@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use super::{fmt, DataModule, Runner, FOLDER};
+use super::{fmt, FOLDER};
 use crate::bot::Bot;
 
 pub const RAW: &str = "https://raw.githubusercontent.com";
@@ -208,6 +208,33 @@ impl Market {
         }
         Ok((m, raw, entry))
     }
+
+    /// A module's plugin, from next to its file in the marketplace, checked against the module's checksum.
+    pub async fn plugin(&self, m: &Value) -> anyhow::Result<Vec<u8>> {
+        let file = m["wasm"]["file"].as_str().unwrap_or("");
+        if file.is_empty() {
+            return problem("its plugin file isn't named (wasm.file)");
+        }
+        let bytes =
+            getter()(self.url(file), fmt::MAX_WASM_BYTES).await.map_err(|e| Problem(format!("its plugin: {e}")))?;
+        if fmt::digest(&bytes) != m["wasm"]["sha256"].as_str().unwrap_or("") {
+            return problem("its plugin doesn't match the module's checksum, so it wasn't used");
+        }
+        Ok(bytes)
+    }
+}
+
+/// A pasted module's plugin (base64 in wasm.data), checked against its checksum.
+pub fn inline_plugin(m: &Value) -> anyhow::Result<Option<Vec<u8>>> {
+    use base64::Engine;
+    let Some(data) = m["wasm"]["data"].as_str() else { return Ok(None) };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.trim())
+        .map_err(|_| Problem("wasm.data isn't base64".into()))?;
+    if fmt::digest(&bytes) != m["wasm"]["sha256"].as_str().unwrap_or("") {
+        return problem("its plugin doesn't match wasm.sha256, so it wasn't used");
+    }
+    Ok(Some(bytes))
 }
 
 fn media_ok(v: &Value) -> bool {
@@ -341,6 +368,7 @@ impl Library {
         let _ = std::fs::remove_file(self.file(mid));
         let _ = std::fs::remove_file(self.source_file(mid));
         let _ = std::fs::remove_dir_all(self.dir.join(".code").join(mid));
+        let _ = std::fs::remove_file(self.dir.join(".wasm").join(format!("{mid}.wasm")));
     }
 }
 
@@ -386,8 +414,12 @@ pub fn check(bot: &Bot, raw: &[u8]) -> Value {
 
 fn fit(bot: &Bot, m: &Value) -> Map<String, Value> {
     let mid = m["id"].as_str().unwrap_or("");
-    let blocked = if fmt::kind(m) == "code" {
-        "This module runs Python, which this version of Vectiq doesn't. The marketplace's own modules with code are built in: Browse lists them.".to_string()
+    let runs = fmt::runs(m);
+    let blocked = if runs == ["python"] {
+        "This module runs Python only, which this version of Vectiq doesn't. Modules with a WebAssembly build run here, and the marketplace's own modules with code are built in: Browse lists them.".to_string()
+    } else if runs.contains(&"wasm") && !allow_code(bot) {
+        "Modules with code can't be installed until an owner turns on Settings → Marketplace → Allow modules with code."
+            .to_string()
     } else {
         String::new()
     };
@@ -407,9 +439,14 @@ fn fit(bot: &Bot, m: &Value) -> Map<String, Value> {
     };
     let mut out = Map::new();
     out.insert("blocked".into(), json!(blocked));
+    out.insert("runtime".into(), json!("wasm")); // what this bot runs (the Python bot runs Python)
     out.insert("installed_release".into(), json!(installed));
     out.insert("replaces".into(), json!(rivals));
     out
+}
+
+pub fn allow_code(bot: &Bot) -> bool {
+    bot.config().bool("marketplace.allow_code", false)
 }
 
 /// The installed list: JSON modules, and the built-in ones that were "installed" or are switched on.
@@ -423,14 +460,25 @@ pub fn installed(bot: &Bot) -> Vec<Value> {
         let src = lib.source(&mid);
         let on = is_json(bot, &mid) && c.enabled(&mid);
         let d = data.clone().unwrap_or(json!({}));
+        let problem = if data.is_none() {
+            lib.problem(&mid, &res)
+        } else if bot.module(&mid).is_none() {
+            super::unloadable(&d, &c.data_dir, allow_code(bot)).unwrap_or_else(|| "it isn't loaded".into())
+        } else {
+            crate::wasm::plugin::problem_of(&c.data_dir, &mid)
+        };
+        let mut commands: Vec<Value> =
+            d["commands"].as_array().into_iter().flatten().map(|x| x["name"].clone()).collect();
+        commands.extend(d["wasm"]["commands"].as_array().into_iter().flatten().map(|x| x["name"].clone()));
         let source = src["source"].as_str().unwrap_or("").to_string();
         out.push(json!({
             "id": mid, "name": d.get("name").cloned().unwrap_or(json!(mid)), "summary": d.get("summary").cloned().unwrap_or(json!("")),
             "release": d.get("release").cloned().unwrap_or(json!("")), "kind": if data.is_some() { fmt::kind(&d) } else { "" },
             "source": source, "sha256": src.get("sha256").cloned().unwrap_or(json!("")), "installed_at": src.get("installed_at").cloned().unwrap_or(json!(0)),
-            "on": on, "loaded": on, "problem": if data.is_some() { String::new() } else { lib.problem(&mid, &res) },
+            "on": on, "loaded": on && bot.module(&mid).is_some(), "problem": problem, "runs": fmt::runs(&d),
+            "permissions": fmt::permission_lines(&d),
             "skipped": super::loaded().into_iter().find(|x| x["name"] == mid).map(|x| x["skipped"].clone()).unwrap_or(json!([])),
-            "commands": d["commands"].as_array().into_iter().flatten().map(|x| x["name"].clone()).collect::<Vec<_>>(),
+            "commands": commands,
             "settings": d["settings"].as_array().is_some_and(|s| !s.is_empty()),
             "icon": d.get("icon").cloned().unwrap_or(json!("")), "media": media_for(bot, &source),
         }));
@@ -481,8 +529,8 @@ pub fn exportable(bot: &Bot) -> Vec<Value> {
 
 pub async fn browse(bot: &Bot, fresh: bool) -> Value {
     let c = bot.config().clone();
-    let mut out = json!({"repo": c.get("marketplace.repo"), "branch": c.get("marketplace.branch"), "allow_code": false,
-                         "modules": [], "groups": [], "error": "", "media": ""});
+    let mut out = json!({"repo": c.get("marketplace.repo"), "branch": c.get("marketplace.branch"), "allow_code": allow_code(bot),
+                         "runtime": "wasm", "modules": [], "groups": [], "error": "", "media": ""});
     let cat = match Market::of(bot) {
         Ok(m) => m.catalog(fresh).await,
         Err(e) => Err(e),
@@ -513,7 +561,10 @@ pub async fn browse(bot: &Bot, fresh: bool) -> Value {
             let taken = reserved().contains(&mid);
             e["installed_release"] = have.map(|h| h["release"].clone()).unwrap_or(json!(""));
             e["update"] = json!(have.is_some_and(|h| h["sha256"] != e["sha256"]));
-            e["blocked"] = json!(e["kind"] == "code" || taken);
+            // a catalog says which builds a module has; one from before WebAssembly builds has Python only
+            let wasm = e["runs"].as_array().is_some_and(|r| r.iter().any(|x| x == "wasm"));
+            e["blocked"] = json!(taken || (e["kind"] == "code" && (!wasm || !allow_code(bot))));
+            e["runs_here"] = json!(e["kind"] != "code" || wasm);
         }
         groups.insert(e["group"].as_str().unwrap_or("Other").to_string());
         list.push(e);
@@ -560,7 +611,7 @@ pub async fn preview(bot: &Bot, mid: &str) -> anyhow::Result<Value> {
         s["files"] = json!([]);
         s["packages"] = json!([]);
         let on = bot.config().enabled(mid);
-        return Ok(json!({"ok": true, "errors": [], "module": s, "blocked": "", "replaces": [],
+        return Ok(json!({"ok": true, "errors": [], "module": s, "blocked": "", "replaces": [], "runtime": "wasm",
                          "installed_release": if on { e["release"].clone() } else { json!("") },
                          "warnings": ["Built into this version of Vectiq: nothing is downloaded, and installing switches it on."]}));
     }
@@ -580,7 +631,7 @@ async fn switch(bot: &Bot, mid: &str, on: bool, by: &str) -> anyhow::Result<()> 
 }
 
 /// Load (or reload) an installed JSON module into the running bot.
-fn load_live(bot: &Bot, m: &Value) {
+fn load_live(bot: &Bot, m: &Value) -> anyhow::Result<()> {
     let mid = m["id"].as_str().unwrap_or("").to_string();
     let taken: Vec<String> = bot
         .commands()
@@ -588,9 +639,11 @@ fn load_live(bot: &Bot, m: &Value) {
         .filter(|c| c.module_id != mid)
         .flat_map(|c| std::iter::once(c.name.to_string()).chain(c.aliases.iter().map(|a| a.to_string())))
         .collect();
-    let dm = DataModule::new(m.clone(), &taken);
-    super::remember(&mid, super::meta_of(m, &dm.skipped));
-    bot.add_module(Arc::new(Runner(dm)));
+    let data_dir = bot.config().data_dir.clone();
+    let (module, skipped, _) = super::build(m, &data_dir, &taken, allow_code(bot)).map_err(Problem)?;
+    super::remember(&mid, super::meta_of(m, &skipped));
+    bot.add_module(module);
+    Ok(())
 }
 
 /// Install or update a checked module and load it. Returns {"id", "name", "release", "message"}.
@@ -601,6 +654,7 @@ pub async fn install(
     sha256: &str,
     on: Option<bool>,
     by: &str,
+    plugin: Option<Vec<u8>>,
 ) -> anyhow::Result<Value> {
     let f = fit(bot, &m);
     if let Some(b) = f["blocked"].as_str().filter(|b| !b.is_empty()) {
@@ -610,10 +664,32 @@ pub async fn install(
     let (name, release) =
         (m["name"].as_str().unwrap_or(&mid).to_string(), m["release"].as_str().unwrap_or("").to_string());
     let was_on = is_json(bot, &mid) && bot.config().enabled(&mid);
-    Library::of(bot).save(&m, source, sha256)?;
-    load_live(bot, &m);
+    let lib = Library::of(bot);
+    let mut m = m;
+    if m.get("wasm").is_some_and(Value::is_object) {
+        let bytes = match plugin {
+            Some(b) => b,
+            None => match inline_plugin(&m)? {
+                Some(b) => b,
+                None => return problem("its plugin wasn't included (wasm.data) and it isn't from a marketplace"),
+            },
+        };
+        // try it before keeping it: a file that isn't a component this bot runs is refused here, not at the next start
+        if let Err(e) = crate::wasm::load(&m, &bytes, &bot.config().data_dir, None) {
+            return problem(e.to_string());
+        }
+        let path = super::wasm_path(&bot.config().data_dir, &mid);
+        std::fs::create_dir_all(path.parent().expect("a folder"))?;
+        std::fs::write(&path, &bytes)?;
+        if let Some(w) = m["wasm"].as_object_mut() {
+            w.remove("data"); // kept as the file now
+            w.insert("file".into(), json!(format!("{mid}.wasm")));
+        }
+    }
+    lib.save(&m, source, sha256)?;
+    load_live(bot, &m)?;
     let verb = if f["installed_release"].as_str().is_some_and(|r| !r.is_empty()) { "Updated" } else { "Installed" };
-    let on = on.unwrap_or(true); // a module without code switches itself on
+    let on = on.unwrap_or(fmt::kind(&m) == "data"); // code never switches itself on
     let message = if was_on {
         bot.changed.notify_one();
         format!("{verb} {name} {release} and reloaded it.")
@@ -630,7 +706,7 @@ pub async fn install(
 pub async fn install_text(bot: &Bot, raw: &[u8], source: &str, on: Option<bool>, by: &str) -> anyhow::Result<Value> {
     let c = fmt::validate(raw, &reserved());
     match c.module.filter(|_| c.errors.is_empty()) {
-        Some(m) => install(bot, m, source, "", on, by).await,
+        Some(m) => install(bot, m, source, "", on, by, None).await,
         None => problem(format!("That isn't a module Vectiq can use: {}", c.errors.join("; "))),
     }
 }
@@ -655,7 +731,12 @@ pub async fn install_from_market(bot: &Bot, mid: &str, on: Option<bool>, by: &st
         return Ok(json!({"id": mid, "name": name, "release": release, "message": message}));
     }
     let (m, raw, _) = market.download(mid, &reserved()).await?;
-    install(bot, m, &format!("marketplace {}", market.repo), &fmt::digest(&raw), on, by).await
+    let blocked = fit(bot, &m)["blocked"].as_str().unwrap_or("").to_string();
+    if !blocked.is_empty() {
+        return problem(blocked);
+    }
+    let plugin = if m.get("wasm").is_some_and(Value::is_object) { Some(market.plugin(&m).await?) } else { None };
+    install(bot, m, &format!("marketplace {}", market.repo), &fmt::digest(&raw), on, by, plugin).await
 }
 
 pub async fn remove(bot: &Bot, mid: &str, by: &str) -> anyhow::Result<String> {
@@ -677,6 +758,7 @@ pub async fn remove(bot: &Bot, mid: &str, by: &str) -> anyhow::Result<String> {
     }
     lib.remove(mid);
     bot.drop_module(mid);
+    crate::wasm::plugin::forget(&bot.config().data_dir, mid); // its timers stop; its stored data stays, like its settings
     super::forget(mid);
     // forget its on/off switch, or the config would name a module that no longer exists; its settings stay
     crate::web::settings::save_overrides_for(bot, &[(format!("modules.{mid}"), None)], by).await?.map_err(Problem)?;
@@ -713,7 +795,18 @@ pub fn export(bot: &Bot, name: &str, with_settings: bool) -> anyhow::Result<Valu
             }
         }
     }
-    let c = fmt::validate(fmt::dumps(&data).as_bytes(), &reserved());
+    // a plugin travels inside the file, so the export installs anywhere on its own
+    if data.get("wasm").is_some_and(Value::is_object) {
+        use base64::Engine;
+        let path = super::wasm_path(&bot.config().data_dir, name);
+        let bytes = std::fs::read(&path).map_err(|e| Problem(format!("{name}'s plugin file can't be read: {e}")))?;
+        if let Some(w) = data["wasm"].as_object_mut() {
+            w.remove("file");
+            w.insert("data".into(), json!(base64::engine::general_purpose::STANDARD.encode(bytes)));
+        }
+    }
+    let text = fmt::dumps(&data);
+    let c = fmt::validate_sized(text.as_bytes(), &reserved(), fmt::MAX_FILE_BYTES + fmt::MAX_WASM_BYTES * 4 / 3 + 1000);
     match c.module.filter(|_| c.errors.is_empty()) {
         Some(m) => Ok(m),
         None => problem(format!("{name} can't be exported as it is: {}", c.errors.join("; "))),

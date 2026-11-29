@@ -437,9 +437,20 @@ fn settings(c: &mut Ctx, raw: Option<&Value>) -> Vec<Value> {
 
 /// Check a module file. `reserved` are ids that may not be used (built-in modules).
 pub fn validate(raw: &[u8], reserved: &[&str]) -> Checked {
+    // a module carrying its plugin (base64) may be as big as the plugin allows
+    let limit = if raw.windows(8).any(|w| w == b"\"wasm\": " || w == b"\"wasm\":{") {
+        MAX_FILE_BYTES + MAX_WASM_BYTES * 4 / 3 + 1000
+    } else {
+        MAX_FILE_BYTES
+    };
+    validate_sized(raw, reserved, limit)
+}
+
+/// [`validate`] with another size limit.
+pub fn validate_sized(raw: &[u8], reserved: &[&str], limit: usize) -> Checked {
     let mut c = Ctx { errors: vec![], warnings: vec![] };
-    if raw.len() > MAX_FILE_BYTES {
-        c.errors.push(format!("the file is {} KB; at most {} KB", raw.len() / 1000, MAX_FILE_BYTES / 1000));
+    if raw.len() > limit {
+        c.errors.push(format!("the file is {} KB; at most {} KB", raw.len() / 1000, limit / 1000));
         return Checked { module: None, errors: c.errors, warnings: c.warnings };
     }
     let d: Value = match serde_json::from_slice(raw) {
@@ -519,6 +530,11 @@ pub fn validate(raw: &[u8], reserved: &[&str]) -> Checked {
     if let Some(code) = d.get("code").filter(|v| !v.is_null()) {
         m.insert("code".into(), code.clone());
     }
+    if let Some(w) = d.get("wasm").filter(|v| !v.is_null()) {
+        if let Some(w) = wasm_section(&mut c, w, &cmds) {
+            m.insert("wasm".into(), w);
+        }
+    }
     let ok = c.errors.is_empty();
     Checked { module: ok.then_some(Value::Object(m)), errors: c.errors, warnings: c.warnings }
 }
@@ -537,13 +553,306 @@ pub fn dumps(module: &Value) -> String {
     serde_json::to_string_pretty(module).unwrap_or_default() + "\n"
 }
 
-/// `code` if it runs Python, else `data` (commands, autoresponders and timers only).
+/// `code` if it runs code (Python, WebAssembly or both), else `data` (commands, autoresponders and timers only).
 pub fn kind(module: &Value) -> &'static str {
-    if module.get("code").is_some_and(|c| !c.is_null() && c != &json!({})) {
-        "code"
-    } else {
+    if runs(module).is_empty() {
         "data"
+    } else {
+        "code"
     }
+}
+
+/// What its code runs on: `python` (the Python bot), `wasm` (this bot), both or neither.
+pub fn runs(module: &Value) -> Vec<&'static str> {
+    let mut out = vec![];
+    if module.get("code").is_some_and(|c| !c.is_null() && c != &json!({})) {
+        out.push("python");
+    }
+    if module.get("wasm").is_some_and(Value::is_object) {
+        out.push("wasm");
+    }
+    out
+}
+
+// -- WebAssembly plugins (the "wasm" section) -----------------------------------------------------------------
+
+/// The plugin API this version speaks (wit/plugin.wit, vectiq:plugin@0.1.0).
+pub const WASM_API: i64 = 1;
+/// The largest plugin binary (a pasted one is base64, so the file it's in can be bigger).
+pub const MAX_WASM_BYTES: usize = 8_000_000;
+pub const WASM_EVENTS: [&str; 3] = ["message", "reactions", "members"];
+pub const WASM_MODERATE: [&str; 4] = ["delete", "kick", "ban", "timeout"];
+pub const WASM_PERMS: [(&str, u64); 6] = [
+    ("manage_messages", 1 << 5),
+    ("kick", 1 << 3),
+    ("ban", 1 << 4),
+    ("manage_roles", 1 << 0),
+    ("manage_channels", 1 << 1),
+    ("manage_community", 1 << 2),
+];
+
+fn host_ok(h: &str) -> bool {
+    let h = h.strip_prefix("*.").unwrap_or(h);
+    let labels: Vec<&str> = h.split('.').collect();
+    labels.len() >= 2
+        && h.len() <= 253
+        && labels.iter().all(|l| {
+            (1..=63).contains(&l.len())
+                && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+        })
+}
+
+fn secret_ok(s: &str) -> bool {
+    (1..=64).contains(&s.len())
+        && s.starts_with(|c: char| c.is_ascii_uppercase())
+        && s.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && !["VECTOR_NSEC", "NSEC", "SENTIRE_NSEC"].contains(&s)
+        && !s.contains("NSEC")
+}
+
+fn wasm_section(c: &mut Ctx, v: &Value, data_commands: &[Value]) -> Option<Value> {
+    let Some(w) = v.as_object() else {
+        c.errors.push("\"wasm\" should be an object".into());
+        return None;
+    };
+    let mut out = Map::new();
+    let api = w.get("api").and_then(Value::as_i64).unwrap_or(1);
+    if api > WASM_API {
+        c.errors.push(format!("its plugin needs a newer Vectiq (plugin API {api})"));
+    }
+    out.insert("api".into(), json!(api.max(1)));
+    let file = c.text("wasm.file", w.get("file"), 200).trim().to_string();
+    let data = w.get("data").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    if file.is_empty() && data.is_empty() {
+        c.errors.push("\"wasm\" needs \"file\" (the .wasm next to it) or \"data\" (the .wasm as base64)".into());
+    }
+    if !file.is_empty() {
+        let ok = file.ends_with(".wasm")
+            && !file.starts_with('/')
+            && !file.contains("..")
+            && !file.contains("//")
+            && file.chars().all(|ch| ch.is_ascii_alphanumeric() || "_./-".contains(ch));
+        if ok {
+            out.insert("file".into(), json!(file));
+        } else {
+            c.errors.push(format!("wasm.file '{file}' should be a relative path to a .wasm file"));
+        }
+    }
+    if !data.is_empty() {
+        use base64::Engine;
+        match base64::engine::general_purpose::STANDARD.decode(data) {
+            Ok(b) if b.len() <= MAX_WASM_BYTES => {
+                out.insert("data".into(), json!(data));
+            }
+            Ok(b) => {
+                c.errors.push(format!("its plugin is {} KB; at most {} KB", b.len() / 1000, MAX_WASM_BYTES / 1000))
+            }
+            Err(_) => c.errors.push("wasm.data isn't base64".into()),
+        }
+    }
+    let sha = w.get("sha256").and_then(Value::as_str).unwrap_or("").to_string();
+    if sha.len() == 64 && sha.chars().all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)) {
+        out.insert("sha256".into(), json!(sha));
+    } else {
+        c.errors.push("wasm.sha256 should be the plugin file's SHA-256 (64 lowercase hex characters)".into());
+    }
+
+    // commands the plugin answers itself
+    let taken: Vec<String> = data_commands
+        .iter()
+        .flat_map(|d| std::iter::once(d["name"].as_str().unwrap_or("").to_string()).chain(super::strs(&d["aliases"])))
+        .collect();
+    let mut cmds = vec![];
+    let mut seen: Vec<String> = vec![];
+    for (i, cmd) in
+        w.get("commands").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().enumerate().take(50)
+    {
+        let at = format!("wasm.commands[{i}]");
+        let name = c.text(&format!("{at}.name"), cmd.get("name"), 32).trim().to_lowercase();
+        if !name_ok(&name) {
+            c.errors.push(format!("{at}: \"name\" '{name}' should be 1–32 of a-z 0-9 _ -"));
+            continue;
+        }
+        let aliases: Vec<String> = c
+            .texts(&format!("{at}.aliases"), cmd.get("aliases"), 10, 32)
+            .into_iter()
+            .map(|a| a.to_lowercase())
+            .filter(|a| name_ok(a))
+            .collect();
+        if let Some(dup) = std::iter::once(&name).chain(aliases.iter()).find(|n| seen.contains(n) || taken.contains(n))
+        {
+            c.errors.push(format!("{at}: !{dup} is declared twice"));
+            continue;
+        }
+        seen.push(name.clone());
+        seen.extend(aliases.iter().cloned());
+        let mut o = Map::new();
+        o.insert("name".into(), json!(name));
+        if !aliases.is_empty() {
+            o.insert("aliases".into(), json!(aliases));
+        }
+        for (k, limit) in [("help", 200), ("usage", 100)] {
+            let t = c.text(&format!("{at}.{k}"), cmd.get(k), limit);
+            if !t.trim().is_empty() {
+                o.insert(k.into(), json!(t.trim()));
+            }
+        }
+        for k in ["guild_only", "owner"] {
+            if cmd.get(k).and_then(Value::as_bool) == Some(true) {
+                o.insert(k.into(), json!(true));
+            }
+        }
+        if let Some(p) = cmd.get("perm").and_then(Value::as_str) {
+            if WASM_PERMS.iter().any(|(n, _)| *n == p) {
+                o.insert("perm".into(), json!(p));
+            } else {
+                c.errors.push(format!("{at}: \"perm\" '{p}' should be one of {}", WASM_PERMS.map(|x| x.0).join(", ")));
+            }
+        }
+        cmds.push(Value::Object(o));
+    }
+    if !cmds.is_empty() {
+        out.insert("commands".into(), json!(cmds));
+    }
+    let events: Vec<String> = c
+        .texts("wasm.events", w.get("events"), 10, 20)
+        .into_iter()
+        .filter(|e| {
+            let ok = WASM_EVENTS.contains(&e.as_str());
+            if !ok {
+                c.warnings.push(format!(
+                    "wasm.events: '{e}' isn't an event Vectiq sends (message, reactions, members); ignored"
+                ));
+            }
+            ok
+        })
+        .collect();
+    if !events.is_empty() {
+        out.insert("events".into(), json!(events));
+    }
+    let mut timers = vec![];
+    for (i, t) in
+        w.get("timers").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().enumerate().take(10)
+    {
+        let id = c.text(&format!("wasm.timers[{i}].id"), t.get("id"), 32).trim().to_string();
+        let every = t.get("every_minutes").and_then(Value::as_i64).unwrap_or(0);
+        if !key_ok(&id) || !(1..=10080).contains(&every) {
+            c.errors
+                .push(format!("wasm.timers[{i}] needs an \"id\" (a-z 0-9 _) and \"every_minutes\" from 1 to 10080"));
+            continue;
+        }
+        timers.push(json!({"id": id, "every_minutes": every}));
+    }
+    if !timers.is_empty() {
+        out.insert("timers".into(), json!(timers));
+    }
+    if let Some(d) = w.get("dashboard").and_then(Value::as_object) {
+        let label = c.text("wasm.dashboard.label", d.get("label"), 40).trim().to_string();
+        let icon = c.text("wasm.dashboard.icon", d.get("icon"), 8).trim().to_string();
+        let scope = d.get("scope").and_then(Value::as_str).unwrap_or("community");
+        if !["community", "bot"].contains(&scope) {
+            c.errors.push("wasm.dashboard.scope should be \"community\" or \"bot\"".into());
+        }
+        out.insert(
+            "dashboard".into(),
+            json!({"label": if label.is_empty() { "Plugin".to_string() } else { label }, "icon": if icon.is_empty() { "◆".to_string() } else { icon },
+                   "scope": scope, "owner_only": d.get("owner_only").and_then(Value::as_bool).unwrap_or(false)}),
+        );
+    }
+    // what it may reach, shown to the owner before installing
+    let p = w.get("permissions").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut perms = Map::new();
+    let http: Vec<String> =
+        c.texts("wasm.permissions.http", p.get("http"), 20, 253).into_iter().map(|h| h.trim().to_lowercase()).collect();
+    for h in &http {
+        if !host_ok(h) {
+            c.errors.push(format!(
+                "wasm.permissions.http: '{h}' should be a host name like api.example.com or *.example.com"
+            ));
+        }
+    }
+    if !http.is_empty() {
+        perms.insert("http".into(), json!(http));
+    }
+    for k in ["storage", "members", "dm", "roles"] {
+        if p.get(k).and_then(Value::as_bool) == Some(true) {
+            perms.insert(k.into(), json!(true));
+        }
+    }
+    let moderate: Vec<String> = c.texts("wasm.permissions.moderate", p.get("moderate"), 4, 10).into_iter().collect();
+    for a in &moderate {
+        if !WASM_MODERATE.contains(&a.as_str()) {
+            c.errors.push(format!("wasm.permissions.moderate: '{a}' should be one of delete, kick, ban, timeout"));
+        }
+    }
+    if !moderate.is_empty() {
+        perms.insert("moderate".into(), json!(moderate));
+    }
+    let secrets: Vec<String> = c.texts("wasm.permissions.secrets", p.get("secrets"), 10, 64).into_iter().collect();
+    for s in &secrets {
+        if !secret_ok(s) {
+            c.errors.push(format!(
+                "wasm.permissions.secrets: '{s}' should be an .env name like MY_API_KEY (never the bot's own key)"
+            ));
+        }
+    }
+    if !secrets.is_empty() {
+        perms.insert("secrets".into(), json!(secrets));
+    }
+    out.insert("permissions".into(), Value::Object(perms));
+    Some(Value::Object(out))
+}
+
+/// What a plugin may do, in plain words (the page shows these before installing).
+pub fn permission_lines(module: &Value) -> Vec<String> {
+    let Some(w) = module.get("wasm").filter(|w| w.is_object()) else { return vec![] };
+    let p = &w["permissions"];
+    let list =
+        |v: &Value| v.as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>();
+    let mut out = vec!["Post, reply and react in the chats it's used in".to_string()];
+    let events = list(&w["events"]);
+    if events.iter().any(|e| e == "message") {
+        out.push("Read every message in the chats the bot is in".into());
+    }
+    if events.iter().any(|e| e == "reactions") {
+        out.push("See reactions".into());
+    }
+    if events.iter().any(|e| e == "members") || p["members"] == true {
+        out.push("See who is in a community, and who joins and leaves".into());
+    }
+    if p["dm"] == true {
+        out.push("Send people direct messages".into());
+    }
+    if p["roles"] == true {
+        out.push("Give and take roles".into());
+    }
+    let m = list(&p["moderate"]);
+    if !m.is_empty() {
+        let words: Vec<&str> = m
+            .iter()
+            .map(|a| match a.as_str() {
+                "delete" => "delete messages",
+                "kick" => "kick",
+                "ban" => "ban",
+                _ => "time out",
+            })
+            .collect();
+        out.push(format!("Moderate: {}", words.join(", ")));
+    }
+    if p["storage"] == true {
+        out.push("Keep its own data (up to 10 MB)".into());
+    }
+    let http = list(&p["http"]);
+    if !http.is_empty() {
+        out.push(format!("Reach the internet: {}", http.join(", ")));
+    }
+    let secrets = list(&p["secrets"]);
+    if !secrets.is_empty() {
+        out.push(format!("Read from the bot's .env: {}", secrets.join(", ")));
+    }
+    out
 }
 
 /// The facts people see before installing, and the catalog lists.
@@ -567,6 +876,8 @@ pub fn summary(m: &Value) -> Value {
         "icon": or("icon", json!("")), "images": or("images", json!([])),
         "commands": names("commands", "name"), "autoresponders": count("autoresponders"), "timers": count("timers"),
         "settings": names("settings", "label"), "files": files, "packages": packages,
+        "runs": runs(m), "permissions": permission_lines(m),
+        "plugin_commands": m["wasm"]["commands"].as_array().into_iter().flatten().map(|x| x["name"].clone()).collect::<Vec<_>>(),
     })
 }
 
