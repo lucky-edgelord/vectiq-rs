@@ -17,6 +17,7 @@ pub mod modules;
 pub mod music;
 pub mod render;
 pub mod run;
+pub mod sentire;
 pub mod stores;
 pub mod testing;
 pub mod updates;

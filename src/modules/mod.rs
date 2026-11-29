@@ -21,6 +21,8 @@ pub mod onboarding;
 pub mod restorepoints;
 pub mod roles;
 pub mod securitycam;
+pub mod sentire;
+pub mod sentire_official;
 pub mod tickets;
 pub mod updates;
 pub mod utility;
@@ -54,5 +56,7 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         webhooks::module(),
         games::module(),
         music::module(),
+        sentire::module(),
+        sentire_official::module(),
     ]
 }
