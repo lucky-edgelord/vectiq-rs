@@ -1,0 +1,2696 @@
+{
+ "groups": [
+  {
+   "id": "general",
+   "title": "General",
+   "fields": [
+    {
+     "path": "prefix",
+     "label": "Command prefix",
+     "type": "text",
+     "help": "What commands start with, e.g. !help",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "communities",
+     "label": "Communities served",
+     "type": "list",
+     "help": "Community names or ids, one per line. Empty = every community the bot is in.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "owners",
+     "label": "Bot owners",
+     "type": "list",
+     "help": "npubs, one per line. Owners can use owner commands, change these settings and manage webhooks.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "profile",
+   "title": "Bot profile",
+   "fields": [
+    {
+     "path": "profile.name",
+     "label": "Name",
+     "type": "text",
+     "help": "The bot's name in Vector. Empty leaves it as it is.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "profile.about",
+     "label": "About",
+     "type": "longtext",
+     "help": "The text on its profile. Empty leaves it as it is.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "profile.avatar",
+     "label": "Picture",
+     "type": "text",
+     "help": "A picture file on the bot's computer (a path, relative to config.yaml) or a web address. Set again whenever the file changes.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "modules",
+   "title": "Modules",
+   "fields": []
+  },
+  {
+   "id": "mcp",
+   "title": "MCP server",
+   "fields": [
+    {
+     "path": "mcp.read_only",
+     "label": "Read-only",
+     "type": "bool",
+     "help": "Assistants can look but not change anything",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "mcp.host",
+     "label": "Listen on",
+     "type": "text",
+     "help": "127.0.0.1 keeps it on this computer",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "mcp.port",
+     "label": "Port",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 65535
+    }
+   ]
+  },
+  {
+   "id": "plugins",
+   "title": "Plugins",
+   "fields": [
+    {
+     "path": "plugins.dirs",
+     "label": "Plugin folders",
+     "type": "list",
+     "help": "Folders with plugin modules, relative to config.yaml",
+     "options": [],
+     "restart": true,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "plugins.allow_install",
+     "label": "Owners may install plugins from chat",
+     "type": "bool",
+     "help": "`!module install <package>` runs pip on the bot's computer. Only turn on if you trust every owner.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "marketplace",
+   "title": "Marketplace",
+   "fields": [
+    {
+     "path": "marketplace.repo",
+     "label": "Marketplace",
+     "type": "text",
+     "help": "The GitHub repository modules are browsed from (owner/name)",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "marketplace.branch",
+     "label": "Branch",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "marketplace.allow_code",
+     "label": "Allow modules with code",
+     "type": "bool",
+     "help": "Some JSON modules carry Python that runs on this computer with the bot's access. Leave off unless you've read the module or trust its author. Modules without code are always allowed.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "moderation",
+   "title": "Moderation",
+   "fields": [
+    {
+     "path": "moderation.log_channel",
+     "label": "Mod log channel",
+     "type": "channel",
+     "help": "Channel name or id (blank = none)",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.softban_escalate",
+     "label": "Softban returns before a real ban",
+     "type": "int",
+     "help": "0 = never",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 50
+    },
+    {
+     "path": "moderation.warn_threshold",
+     "label": "Warnings before action",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 50
+    },
+    {
+     "path": "moderation.warn_action",
+     "label": "Action at threshold",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "timeout",
+      "kick",
+      "ban",
+      "none"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "moderation.warn_action_minutes",
+     "label": "Timeout length (minutes)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 40320
+    },
+    {
+     "path": "moderation.mute_max_days",
+     "label": "Longest timeout (days)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 28
+    }
+   ]
+  },
+  {
+   "id": "backup",
+   "title": "Restore points",
+   "fields": [
+    {
+     "path": "backup.every_hours",
+     "label": "Make one every (hours)",
+     "type": "int",
+     "help": "0 = only before risky changes and by hand",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 720
+    },
+    {
+     "path": "backup.keep_automatic",
+     "label": "Scheduled and automatic points to keep",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 500
+    },
+    {
+     "path": "backup.keep_manual",
+     "label": "Points you make to keep",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 500
+    },
+    {
+     "path": "backup.dir",
+     "label": "Folder",
+     "type": "text",
+     "help": "Blank = data/restore-points. Another disk is safer.",
+     "options": [],
+     "restart": true,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "backup.include_pictures",
+     "label": "Include event pictures",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "events",
+   "title": "Events",
+   "fields": [
+    {
+     "path": "events.timezone",
+     "label": "Default time zone",
+     "type": "text",
+     "help": "e.g. America/New_York. Each community can override it with !event timezone or on the Events page.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.channel",
+     "label": "Event channel",
+     "type": "channel",
+     "help": "Where event posts go. A name or id; \"announcements\" finds \"📣┊Announcements\". Blank = where the command was used.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.banner_image",
+     "label": "Banner picture on each event",
+     "type": "bool",
+     "help": "A picture attached to the command wins",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.default_minutes",
+     "label": "Default length (minutes)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 20160
+    },
+    {
+     "path": "events.reminders",
+     "label": "Reminders (minutes before)",
+     "type": "list",
+     "help": "One number per line, e.g. 60 and 15",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.dm_reminders",
+     "label": "DM reminders to people going",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.who_can_create",
+     "label": "Who can create events",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "staff",
+      "everyone"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.attendee_roles",
+     "label": "Give attendees a role",
+     "type": "bool",
+     "help": "A temporary role per event, for pings",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.calendar_image",
+     "label": "Calendar as an image",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "events.week_starts",
+     "label": "Week starts on",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "monday",
+      "sunday"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "updates",
+   "title": "Updates",
+   "fields": [
+    {
+     "path": "updates.check",
+     "label": "Check for updates",
+     "type": "bool",
+     "help": "One small request to GitHub every few hours",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "updates.every_hours",
+     "label": "Check every (hours)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 168
+    },
+    {
+     "path": "updates.notify",
+     "label": "DM the owners when one is ready",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "updates.auto_install",
+     "label": "Install updates automatically",
+     "type": "bool",
+     "help": "Makes a restore point, installs and restarts by itself. Only works on a git install.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "updates.restart",
+     "label": "Restart after updating",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "securitycam",
+   "title": "Security cam",
+   "fields": [
+    {
+     "path": "securitycam.channel",
+     "label": "Camera channel",
+     "type": "channel",
+     "help": "Channel name or id that receives every echoed message. Blank = use the one set with !securitycam set. Keep it private.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "securitycam.include_bots",
+     "label": "Include other bots",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "securitycam.dashboard_feed",
+     "label": "Live feed on the dashboard",
+     "type": "bool",
+     "help": "Shows messages as they arrive on the Security cam page. Kept in memory only.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "securitycam.feed_size",
+     "label": "Messages the live feed keeps",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 20,
+     "max": 2000
+    },
+    {
+     "path": "securitycam.ignore_channels",
+     "label": "Channels to skip",
+     "type": "list",
+     "help": "Names or ids, one per line",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "sentire",
+   "title": "Sentire",
+   "fields": [
+    {
+     "path": "sentire.arm.warn",
+     "label": "Armed: warn",
+     "type": "bool",
+     "help": "Unarmed actions are rehearsed and reported, never done",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.arm.delete",
+     "label": "Armed: delete messages",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.arm.kick",
+     "label": "Armed: kick",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.arm.ban",
+     "label": "Armed: ban",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.arm.raid",
+     "label": "Armed: contain raids",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.raid.response",
+     "label": "Raid response",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "report",
+      "kick",
+      "ban"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.banned_words",
+     "label": "Banned words",
+     "type": "list",
+     "help": "Whole words; *word* also matches inside words",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.word_gravity",
+     "label": "How serious a banned word is",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "note",
+      "minor",
+      "serious",
+      "grave"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.blocked_links",
+     "label": "Blocked sites",
+     "type": "list",
+     "help": "Domains, one per line",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.rate.enabled",
+     "label": "Too many messages too fast",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.rate.messages",
+     "label": "…more than this many messages",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 2,
+     "max": 1000
+    },
+    {
+     "path": "sentire.rate.per_secs",
+     "label": "…in this many seconds",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 3600
+    },
+    {
+     "path": "sentire.repetition.enabled",
+     "label": "The same line again and again",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.mass_tagging.enabled",
+     "label": "Tagging a crowd",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.ladder.warn_at",
+     "label": "Warn at strike total",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 1000000
+    },
+    {
+     "path": "sentire.ladder.kick_at",
+     "label": "Kick at strike total",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 2,
+     "max": 1000000
+    },
+    {
+     "path": "sentire.ladder.ban_at",
+     "label": "Ban at strike total",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 3,
+     "max": 1000000
+    },
+    {
+     "path": "sentire.ladder.decay_half_life_hours",
+     "label": "Strikes halve every (hours)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 8760
+    },
+    {
+     "path": "sentire.vision.enabled",
+     "label": "Check pictures and video",
+     "type": "bool",
+     "help": "Sends attachments to the model below",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.vision.base_url",
+     "label": "Vision model address",
+     "type": "text",
+     "help": "Any OpenAI-compatible /v1 address",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.vision.model",
+     "label": "Vision model",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.vision.api_key_env",
+     "label": "Vision API key variable",
+     "type": "text",
+     "help": "Name of the .env variable",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.vision.allow_remote",
+     "label": "Allow a model on another computer",
+     "type": "bool",
+     "help": "Attachments leave this computer to reach it",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.communities",
+     "label": "Communities to watch",
+     "type": "list",
+     "help": "Blank = every community Vectiq serves",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.mod_channel",
+     "label": "Sentence announcements channel",
+     "type": "channel",
+     "help": "Blank = the mod log",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.name",
+     "label": "Its name",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.binary",
+     "label": "Sentire program",
+     "type": "text",
+     "help": "Blank = the one `vectiq --install-sentire` built",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire.config_file",
+     "label": "Use my own sentinel.toml",
+     "type": "text",
+     "help": "Leave blank to let Vectiq write it",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "sentire_official",
+   "title": "Sentire (official)",
+   "fields": [
+    {
+     "path": "sentire_official.delete",
+     "label": "May delete messages",
+     "type": "bool",
+     "help": "Manage Messages on its role",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire_official.kick",
+     "label": "May kick",
+     "type": "bool",
+     "help": "Kick on its role: its ladder and raid containment",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire_official.ban",
+     "label": "May ban",
+     "type": "bool",
+     "help": "Ban on its role",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "sentire_official.role",
+     "label": "Its role's name",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "linksafety",
+   "title": "Link safety",
+   "fields": [
+    {
+     "path": "linksafety.lists",
+     "label": "Blocklists",
+     "type": "list",
+     "help": "Links to domain lists, one per line. The default oisd big list covers scams, malware, phishing, ads and tracking.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "linksafety.nsfw",
+     "label": "Also block adult sites",
+     "type": "bool",
+     "help": "Adds the oisd NSFW list",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "linksafety.allow",
+     "label": "Always allow",
+     "type": "list",
+     "help": "Domains, one per line",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "linksafety.block",
+     "label": "Always block",
+     "type": "list",
+     "help": "Domains, one per line",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "linksafety.action",
+     "label": "What to do",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "delete",
+      "warn",
+      "timeout",
+      "log"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "linksafety.refresh_hours",
+     "label": "Download lists every (hours)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 720
+    },
+    {
+     "path": "linksafety.safe_browsing_key_env",
+     "label": "Google Safe Browsing key variable",
+     "type": "text",
+     "help": "Optional: name of the .env variable with an API key",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "linksafety.exempt_roles",
+     "label": "Roles that are skipped",
+     "type": "list",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "linksafety.exempt_channels",
+     "label": "Channels that are skipped",
+     "type": "list",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "imageguard",
+   "title": "Image guard",
+   "fields": [
+    {
+     "path": "imageguard.detector",
+     "label": "Nudity detector",
+     "type": "enum",
+     "help": "off = only the blocklist of known pictures",
+     "options": [
+      "off",
+      "nudenet",
+      "nsfw-detector",
+      "sightengine",
+      "http"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.threshold",
+     "label": "Remove at score",
+     "type": "number",
+     "help": "0 to 1. Lower is stricter.",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "path": "imageguard.action",
+     "label": "What to do",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "delete",
+      "warn",
+      "timeout",
+      "log"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.blocklist",
+     "label": "Blocklist of known pictures",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.match_distance",
+     "label": "How close counts as the same picture",
+     "type": "int",
+     "help": "0 = identical only; 6 catches resized and re-saved copies",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 20
+    },
+    {
+     "path": "imageguard.remember",
+     "label": "Remember pictures the detector removed",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.allow_channels",
+     "label": "Channels where anything goes",
+     "type": "list",
+     "help": "e.g. an adults-only channel",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.nsfw_detector.model_path",
+     "label": "nsfw-detector model file",
+     "type": "text",
+     "help": "Path to the downloaded .h5 model",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.http.url",
+     "label": "Web API address",
+     "type": "text",
+     "help": "For the http detector",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.http.score_field",
+     "label": "Score field in the answer",
+     "type": "text",
+     "help": "e.g. score or result.nsfw",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "imageguard.exempt_roles",
+     "label": "Roles that are skipped",
+     "type": "list",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "music",
+   "title": "Music",
+   "fields": [
+    {
+     "path": "music.dj_role",
+     "label": "DJ role",
+     "type": "text",
+     "help": "Who controls the player. Blank = everyone.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "music.default_volume",
+     "label": "Starting volume (%)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 200
+    },
+    {
+     "path": "music.max_volume",
+     "label": "Highest volume (%)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 200
+    },
+    {
+     "path": "music.vote_skip_ratio",
+     "label": "Share of listeners to vote-skip",
+     "type": "number",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0.05,
+     "max": 1
+    },
+    {
+     "path": "music.max_queue",
+     "label": "Longest queue",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 5000
+    },
+    {
+     "path": "music.max_track_minutes",
+     "label": "Longest song (minutes)",
+     "type": "int",
+     "help": "0 = no limit",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 1440
+    },
+    {
+     "path": "music.search",
+     "label": "Search on",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "ytsearch",
+      "ytmsearch",
+      "scsearch"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "music.allow_playlists",
+     "label": "Allow playlists",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "music.max_playlist",
+     "label": "Most songs from a playlist",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 1000
+    },
+    {
+     "path": "music.leave_when_alone_seconds",
+     "label": "Leave when alone after (seconds)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 5,
+     "max": 86400
+    },
+    {
+     "path": "music.leave_when_idle_seconds",
+     "label": "Leave when idle after (seconds)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 5,
+     "max": 86400
+    },
+    {
+     "path": "music.stay_247",
+     "label": "24/7 by default",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "music.announce",
+     "label": "Post \"Now playing\"",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "music.cards",
+     "label": "Picture cards",
+     "type": "bool",
+     "help": "Now playing and the queue as images with cover art",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "music.controls",
+     "label": "Reaction buttons",
+     "type": "bool",
+     "help": "⏯ ⏭ ⏹ 🔁 🔀 📜 under Now playing",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "notifications",
+   "title": "Stream & video alerts",
+   "fields": [
+    {
+     "path": "notifications.channel",
+     "label": "Default channel",
+     "type": "channel",
+     "help": "Where alerts go unless a feed says otherwise",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "notifications.check_minutes",
+     "label": "Check every (minutes)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 2,
+     "max": 1440
+    },
+    {
+     "path": "notifications.max_per_check",
+     "label": "Most posts per feed per check",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 20
+    }
+   ]
+  },
+  {
+   "id": "leveling",
+   "title": "Leveling",
+   "fields": [
+    {
+     "path": "leveling.cards",
+     "label": "Image rank cards",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "leveling.xp_min",
+     "label": "XP per message (min)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 1000
+    },
+    {
+     "path": "leveling.xp_max",
+     "label": "XP per message (max)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 1000
+    },
+    {
+     "path": "leveling.cooldown_seconds",
+     "label": "XP cooldown (seconds)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 3600
+    },
+    {
+     "path": "leveling.announce",
+     "label": "Announce level-ups",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "leveling.announce_channel",
+     "label": "Level-up channel",
+     "type": "channel",
+     "help": "Blank = where the member was chatting",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "leveling.no_xp_channels",
+     "label": "No-XP channels",
+     "type": "list",
+     "help": "Channel names or ids, one per line",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "economy",
+   "title": "Economy",
+   "fields": [
+    {
+     "path": "economy.currency_name",
+     "label": "Currency name",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "economy.currency_symbol",
+     "label": "Currency symbol",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "economy.start_balance",
+     "label": "Starting balance",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "economy.daily_amount",
+     "label": "Daily reward",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "economy.daily_streak_bonus",
+     "label": "Streak bonus per day",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "economy.daily_streak_cap",
+     "label": "Streak cap (days)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "economy.work_min",
+     "label": "Work pays (min)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "economy.work_max",
+     "label": "Work pays (max)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "economy.work_cooldown_minutes",
+     "label": "Work cooldown (minutes)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "economy.message_reward",
+     "label": "Coins per message",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "tickets",
+   "title": "Tickets",
+   "fields": [
+    {
+     "path": "tickets.category",
+     "label": "Ticket category",
+     "type": "text",
+     "help": "Category name for new ticket channels (blank = none)",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "tickets.log_channel",
+     "label": "Ticket log channel",
+     "type": "channel",
+     "help": "Opened and closed tickets are noted here (blank = none)",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "tickets.support_role",
+     "label": "Support role",
+     "type": "text",
+     "help": "Role that can see every ticket",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "tickets.max_open_per_user",
+     "label": "Open tickets per member",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 20
+    },
+    {
+     "path": "tickets.close_emoji",
+     "label": "Close emoji",
+     "type": "text",
+     "help": "React with this in a ticket to close it (blank = off)",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "tickets.transcripts",
+     "label": "Keep transcripts",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "verification",
+   "title": "Verification",
+   "fields": [
+    {
+     "path": "verification.mode",
+     "label": "Mode",
+     "type": "enum",
+     "help": "question = answer a sum, button = react ✅, captcha = a CAPTCHA web page",
+     "options": [
+      "question",
+      "button",
+      "captcha"
+     ],
+     "restart": true,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.role",
+     "label": "Verified role",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.max_attempts",
+     "label": "Attempts",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 20
+    },
+    {
+     "path": "verification.channel",
+     "label": "Verification channel",
+     "type": "channel",
+     "help": "Blank = the system channel",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.log_channel",
+     "label": "Verification log channel",
+     "type": "channel",
+     "help": "Verifications, refusals and softbans (blank = the mod log)",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.gate",
+     "label": "Hide unverified messages",
+     "type": "enum",
+     "help": "channel = only the verification channel",
+     "options": [
+      "off",
+      "channel",
+      "all"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.spam_kick",
+     "label": "Softban after gated messages",
+     "type": "int",
+     "help": "Within 15 minutes, 0 = never",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 50
+    },
+    {
+     "path": "verification.public_url",
+     "label": "Verification page address",
+     "type": "text",
+     "help": "https address members open; blank = the dashboard address",
+     "options": [],
+     "restart": true,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.link_minutes",
+     "label": "Link lasts (minutes)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 1440
+    },
+    {
+     "path": "verification.captcha.provider",
+     "label": "CAPTCHA provider name",
+     "type": "text",
+     "help": "Shown on the page",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.captcha.site_key",
+     "label": "CAPTCHA site key",
+     "type": "text",
+     "help": "The public key from your provider",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.captcha.secret_key_env",
+     "label": "Secret key variable",
+     "type": "text",
+     "help": "Environment variable holding the secret. The secret itself never goes in the dashboard.",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.captcha.verify_url",
+     "label": "CAPTCHA check URL",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.captcha.script_url",
+     "label": "CAPTCHA script URL",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.device_check",
+     "label": "One verification per device",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.device_check_days",
+     "label": "Remember devices (days)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 365
+    },
+    {
+     "path": "verification.on_duplicate",
+     "label": "Second account on a device",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "refuse",
+      "kick",
+      "softban"
+     ],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.min_age",
+     "label": "Minimum age",
+     "type": "int",
+     "help": "0 = don't ask",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": 120
+    },
+    {
+     "path": "verification.adult_role",
+     "label": "Adults-only role",
+     "type": "text",
+     "help": "Claimed with !adult. Blank = none",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "verification.invite_to",
+     "label": "Invite gate target",
+     "type": "text",
+     "help": "Community verified members are invited to",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "welcome",
+   "title": "Welcome",
+   "fields": [
+    {
+     "path": "welcome.enabled",
+     "label": "Welcome messages",
+     "type": "bool",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "welcome.channel",
+     "label": "Welcome channel",
+     "type": "channel",
+     "help": "Blank = the community's system channel",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "welcome.message",
+     "label": "Join message",
+     "type": "longtext",
+     "help": "{mention} {name} {community} {count}",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "welcome.leave_message",
+     "label": "Leave message",
+     "type": "longtext",
+     "help": "Blank = none",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "welcome.leave_channel",
+     "label": "Leave channel",
+     "type": "channel",
+     "help": "Blank = the welcome channel",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "welcome.dm_message",
+     "label": "DM to new members",
+     "type": "longtext",
+     "help": "Blank = none",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "onboarding",
+   "title": "Onboarding",
+   "fields": [
+    {
+     "path": "onboarding.steps",
+     "label": "Steps",
+     "type": "list",
+     "help": "Any of verify, rules, pick_roles, tutorial, in order",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.rules",
+     "label": "Rules to accept",
+     "type": "list",
+     "help": "One rule per line. Used by the rules step",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.rules_emoji",
+     "label": "Agree reaction",
+     "type": "text",
+     "help": "New members react with this to accept",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.tutorial",
+     "label": "Tutorial pages",
+     "type": "list",
+     "help": "One page per line. Used by the tutorial step",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.channel",
+     "label": "Role menu channel",
+     "type": "channel",
+     "help": "Blank = the system channel",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.required",
+     "label": "Required",
+     "type": "bool",
+     "help": "Members must finish before they can chat",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.log_channel",
+     "label": "Onboarding log channel",
+     "type": "channel",
+     "help": "Notes who finished (blank = none)",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.title",
+     "label": "Role menu title",
+     "type": "text",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.prompt",
+     "label": "Prompt",
+     "type": "longtext",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.done_message",
+     "label": "Done message",
+     "type": "longtext",
+     "help": "{mention} {community}",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "onboarding.role_menu",
+     "label": "Roles to offer",
+     "type": "emoji_map",
+     "help": "One emoji and one role per row",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "giveaways",
+   "title": "Giveaways",
+   "fields": [
+    {
+     "path": "giveaways.max_winners",
+     "label": "Most winners",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 100
+    },
+    {
+     "path": "giveaways.min_minutes",
+     "label": "Shortest giveaway (minutes)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "games",
+   "title": "Games",
+   "fields": [
+    {
+     "path": "games.winner_coins",
+     "label": "Coins for a win",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "games.draw_coins",
+     "label": "Coins for a draw",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "games.trivia_coins_per_point",
+     "label": "Trivia coins per point",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 0,
+     "max": null
+    },
+    {
+     "path": "games.slots_max_bet",
+     "label": "Slots: biggest bet",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": null
+    },
+    {
+     "path": "games.idle_timeout_seconds",
+     "label": "Close idle games after (seconds)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 30,
+     "max": null
+    },
+    {
+     "path": "games.join_when",
+     "label": "Referee joins when",
+     "type": "enum",
+     "help": "",
+     "options": [
+      "opened",
+      "shared"
+     ],
+     "restart": true,
+     "min": null,
+     "max": null
+    }
+   ]
+  },
+  {
+   "id": "dashboard",
+   "title": "Dashboard",
+   "fields": [
+    {
+     "path": "dashboard.base_url",
+     "label": "Public address",
+     "type": "text",
+     "help": "The address people open, used in sign-in links",
+     "options": [],
+     "restart": true,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "dashboard.host",
+     "label": "Listen on",
+     "type": "text",
+     "help": "127.0.0.1 = this computer only",
+     "options": [],
+     "restart": true,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "dashboard.port",
+     "label": "Port",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": true,
+     "min": 1,
+     "max": 65535
+    },
+    {
+     "path": "dashboard.vector_code_login",
+     "label": "Sign in with a Vector code",
+     "type": "bool",
+     "help": "Lets admins without a password (or who forgot it) get a one-time code by Vector DM",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "dashboard.session_days",
+     "label": "Stay signed in (days)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 1,
+     "max": 90
+    },
+    {
+     "path": "dashboard.code_minutes",
+     "label": "Sign-in codes last (minutes)",
+     "type": "int",
+     "help": "",
+     "options": [],
+     "restart": false,
+     "min": 2,
+     "max": 60
+    }
+   ]
+  }
+ ],
+ "wizard": [
+  {
+   "id": "basics",
+   "title": "The basics",
+   "say": "First, the basics: how people talk to me, and who's in charge.",
+   "paths": [
+    "prefix",
+    "owners",
+    "communities"
+   ]
+  },
+  {
+   "id": "features",
+   "title": "Features",
+   "say": "Pick what I should do. Tick as many as you like; you can change your mind later.",
+   "paths": []
+  },
+  {
+   "id": "channels",
+   "title": "Channels",
+   "say": "Now, where should I post things? Pick a channel or leave it on the default. Names match loosely, so \"mod-log\" finds \"🛡┊mod-log\".",
+   "paths": [
+    "moderation.log_channel",
+    "verification.channel",
+    "verification.log_channel",
+    "welcome.channel",
+    "welcome.leave_channel",
+    "onboarding.channel",
+    "onboarding.log_channel",
+    "events.channel",
+    "leveling.announce_channel",
+    "tickets.log_channel",
+    "securitycam.channel",
+    "notifications.channel"
+   ]
+  },
+  {
+   "id": "verification",
+   "title": "Verification",
+   "say": "Let's keep the bots out. I'll check new members are human before they can join in.",
+   "when": {
+    "modules.verification": [
+     true
+    ]
+   },
+   "paths": [
+    "verification.mode",
+    "verification.role",
+    "verification.gate",
+    "verification.spam_kick",
+    "verification.min_age",
+    "verification.adult_role",
+    "verification.invite_to"
+   ]
+  },
+  {
+   "id": "captcha",
+   "title": "CAPTCHA",
+   "say": "For CAPTCHA checks I need a key from Cloudflare Turnstile, hCaptcha or reCAPTCHA. They're free. Keep the secret key out of here: it goes in your .env file.",
+   "when": {
+    "modules.verification": [
+     true
+    ],
+    "verification.mode": [
+     "captcha"
+    ]
+   },
+   "paths": [
+    "verification.captcha.provider",
+    "verification.captcha.site_key",
+    "verification.captcha.secret_key_env",
+    "verification.captcha.verify_url",
+    "verification.captcha.script_url",
+    "verification.public_url",
+    "verification.device_check",
+    "verification.on_duplicate"
+   ]
+  },
+  {
+   "id": "moderation",
+   "title": "Moderation",
+   "say": "When someone breaks the rules, how firm should I be?",
+   "when": {
+    "modules.moderation": [
+     true
+    ]
+   },
+   "paths": [
+    "moderation.warn_threshold",
+    "moderation.warn_action",
+    "verification.softban_escalate"
+   ]
+  },
+  {
+   "id": "sentire",
+   "title": "Sentire",
+   "say": "Sentire will moderate beside me. It starts by only watching and reporting; arm what it may do.",
+   "when": {
+    "modules.sentire": [
+     true
+    ]
+   },
+   "paths": [
+    "sentire.arm.delete",
+    "sentire.arm.warn",
+    "sentire.arm.kick",
+    "sentire.arm.ban",
+    "sentire.arm.raid",
+    "sentire.raid.response",
+    "sentire.banned_words",
+    "sentire.vision.enabled",
+    "sentire.vision.base_url",
+    "sentire.vision.model"
+   ]
+  },
+  {
+   "id": "sentire_official",
+   "title": "Sentire (official)",
+   "say": "The official Sentire-001 will moderate here. What may it do? (Its rules are set with its own /words and /ladder commands.)",
+   "when": {
+    "modules.sentire_official": [
+     true
+    ]
+   },
+   "paths": [
+    "sentire_official.delete",
+    "sentire_official.kick",
+    "sentire_official.ban"
+   ]
+  },
+  {
+   "id": "linksafety",
+   "title": "Link safety",
+   "say": "I'll check links against big public blocklists and remove the dangerous ones.",
+   "when": {
+    "modules.linksafety": [
+     true
+    ]
+   },
+   "paths": [
+    "linksafety.nsfw",
+    "linksafety.action",
+    "linksafety.allow"
+   ]
+  },
+  {
+   "id": "imageguard",
+   "title": "Image guard",
+   "say": "Now pictures. I can remove pictures you've blocked, and with a detector I can spot nudity too.",
+   "when": {
+    "modules.imageguard": [
+     true
+    ]
+   },
+   "paths": [
+    "imageguard.detector",
+    "imageguard.threshold",
+    "imageguard.nsfw_detector.model_path",
+    "imageguard.http.url",
+    "imageguard.action",
+    "imageguard.allow_channels"
+   ]
+  },
+  {
+   "id": "music",
+   "title": "Music",
+   "say": "Music! Who gets to control the player?",
+   "when": {
+    "modules.music": [
+     true
+    ]
+   },
+   "paths": [
+    "music.dj_role",
+    "music.default_volume",
+    "music.search",
+    "music.stay_247"
+   ]
+  },
+  {
+   "id": "welcome",
+   "title": "New members",
+   "say": "Last one: what should new members see when they arrive?",
+   "when": {
+    "modules.welcome": [
+     true
+    ]
+   },
+   "paths": [
+    "welcome.message",
+    "welcome.leave_message",
+    "onboarding.steps",
+    "onboarding.required"
+   ]
+  }
+ ],
+ "ask": {
+  "prefix": "What should my commands start with? Most communities use !",
+  "owners": "Who owns me? Add your npub, and anyone else who should control the bot everywhere.",
+  "communities": "Which communities should I look after? Leave it empty and I'll serve every one I'm in.",
+  "moderation.log_channel": "Where should I write down warnings, kicks and bans?",
+  "verification.channel": "Where should I greet new members and ask them to verify?",
+  "verification.log_channel": "Where should I note who verified, and who I turned away?",
+  "welcome.channel": "Where should I say hello to new members?",
+  "welcome.leave_channel": "And where should I mention when someone leaves?",
+  "onboarding.channel": "Where should the pick-your-roles menu live?",
+  "onboarding.log_channel": "Where should I note who finished onboarding?",
+  "events.channel": "Where should I post events?",
+  "leveling.announce_channel": "Where should I announce level-ups?",
+  "tickets.log_channel": "Where should I note opened and closed tickets?",
+  "securitycam.channel": "Which channel gets a copy of every message? Keep it staff-only.",
+  "verification.mode": "How should new members prove they're human?",
+  "verification.role": "What should the role for verified members be called? I'll create it if needed.",
+  "verification.gate": "Should I hide messages from people who haven't verified yet?",
+  "verification.spam_kick": "If someone keeps posting without verifying, after how many messages should I show them the door? (0 means never)",
+  "verification.min_age": "Is there a minimum age? (0 means I won't ask)",
+  "verification.adult_role": "Want an adults-only role that members aged 18+ can claim? Name it, or leave it empty.",
+  "verification.invite_to": "Using a lobby? Name the real community I should invite verified members to. Leave it empty if not.",
+  "verification.captcha.provider": "Which CAPTCHA service are you using?",
+  "verification.captcha.site_key": "What's your site key? It's the public one.",
+  "verification.captcha.secret_key_env": "Which environment variable holds the secret key?",
+  "verification.captcha.verify_url": "Where do I check answers? The default is Cloudflare Turnstile's.",
+  "verification.captcha.script_url": "And where does the CAPTCHA script load from?",
+  "verification.public_url": "What web address will members open? Use https. Empty means the dashboard's address.",
+  "verification.device_check": "Should I stop one device from verifying lots of accounts?",
+  "verification.on_duplicate": "If a second account tries from the same device, what should I do?",
+  "moderation.warn_threshold": "How many warnings before I step in?",
+  "moderation.warn_action": "And then what should I do?",
+  "verification.softban_escalate": "If a softbanned member keeps coming back, after how many returns should it become a real ban? (0 means never)",
+  "notifications.channel": "Where should YouTube, Twitch and RSS alerts go?",
+  "sentire.arm.delete": "May Sentire delete messages that break the rules?",
+  "sentire.arm.warn": "May it warn members?",
+  "sentire.arm.kick": "May it kick members who keep at it?",
+  "sentire.arm.ban": "May it ban members who reach the top of its ladder?",
+  "sentire.arm.raid": "May it contain raids (a wave of new accounts) on its own?",
+  "sentire.raid.response": "What should it do to raiders?",
+  "sentire.banned_words": "Any words Sentire should treat as serious? Separate them with commas.",
+  "sentire.vision.enabled": "Should Sentire check pictures and video with a vision model?",
+  "sentire.vision.base_url": "Where is that model? (an OpenAI-compatible address)",
+  "sentire.vision.model": "Which model?",
+  "music.dj_role": "Which role can skip, loop and change the volume without a vote? Leave it empty to let everyone.",
+  "music.default_volume": "How loud should I start, in percent?",
+  "music.search": "Where should I search when someone types a song name?",
+  "music.stay_247": "Should I stay in the voice channel even when nobody's listening?",
+  "linksafety.nsfw": "Should I also block adult sites?",
+  "linksafety.action": "When someone posts a dangerous link, what should I do?",
+  "linksafety.allow": "Any sites I should always allow, even if a list says otherwise?",
+  "imageguard.detector": "Should I look for nudity in pictures? Pick a detector, or off.",
+  "imageguard.threshold": "How sure should I be before removing a picture? 0.7 is a good start; lower is stricter.",
+  "imageguard.nsfw_detector.model_path": "Where is the nsfw-detector model file you downloaded?",
+  "imageguard.http.url": "What's the address of your image-checking API?",
+  "imageguard.action": "When I remove a picture, what else should I do?",
+  "imageguard.allow_channels": "Any channels where pictures shouldn't be checked (like an adults-only one)?",
+  "welcome.message": "What should I say when someone joins? You can use {mention}, {name}, {community} and {count}.",
+  "welcome.leave_message": "And when someone leaves? Leave it empty to say nothing.",
+  "onboarding.steps": "What should new members go through, in order? verify, rules, pick_roles, tutorial.",
+  "onboarding.required": "Do members have to pick a role before they're done?"
+ },
+ "when": {
+  "moderation.log_channel": {
+   "modules.moderation": [
+    true
+   ]
+  },
+  "verification.channel": {
+   "modules.verification": [
+    true
+   ]
+  },
+  "verification.log_channel": {
+   "modules.verification": [
+    true
+   ]
+  },
+  "welcome.channel": {
+   "modules.welcome": [
+    true
+   ]
+  },
+  "welcome.leave_channel": {
+   "modules.welcome": [
+    true
+   ]
+  },
+  "onboarding.channel": {
+   "modules.onboarding": [
+    true
+   ]
+  },
+  "onboarding.log_channel": {
+   "modules.onboarding": [
+    true
+   ]
+  },
+  "onboarding.steps": {
+   "modules.onboarding": [
+    true
+   ]
+  },
+  "onboarding.required": {
+   "modules.onboarding": [
+    true
+   ]
+  },
+  "events.channel": {
+   "modules.events": [
+    true
+   ]
+  },
+  "leveling.announce_channel": {
+   "modules.leveling": [
+    true
+   ]
+  },
+  "tickets.log_channel": {
+   "modules.tickets": [
+    true
+   ]
+  },
+  "securitycam.channel": {
+   "modules.securitycam": [
+    true
+   ]
+  },
+  "verification.spam_kick": {
+   "verification.gate": [
+    "channel",
+    "all"
+   ]
+  },
+  "verification.on_duplicate": {
+   "verification.device_check": [
+    true
+   ]
+  },
+  "notifications.channel": {
+   "modules.notifications": [
+    true
+   ]
+  },
+  "sentire.raid.response": {
+   "sentire.arm.raid": [
+    true
+   ]
+  },
+  "sentire.vision.base_url": {
+   "sentire.vision.enabled": [
+    true
+   ]
+  },
+  "sentire.vision.model": {
+   "sentire.vision.enabled": [
+    true
+   ]
+  },
+  "imageguard.threshold": {
+   "imageguard.detector": [
+    "nudenet",
+    "nsfw-detector",
+    "sightengine",
+    "http"
+   ]
+  },
+  "imageguard.nsfw_detector.model_path": {
+   "imageguard.detector": [
+    "nsfw-detector"
+   ]
+  },
+  "imageguard.http.url": {
+   "imageguard.detector": [
+    "http"
+   ]
+  }
+ },
+ "option_help": {
+  "verification.mode": {
+   "question": "Answer a quick sum in chat. Nothing else to set up.",
+   "button": "React ✅ on a message. Easiest for people, easiest for bots too.",
+   "captcha": "Open a personal link and pass a CAPTCHA. Stops bots best; needs a web address and a CAPTCHA key."
+  },
+  "verification.gate": {
+   "off": "Unverified members can talk, they just don't get the role.",
+   "channel": "Messages in the verification channel are hidden until they verify.",
+   "all": "Messages anywhere are hidden until they verify."
+  },
+  "verification.on_duplicate": {
+   "refuse": "Say no and let staff decide. Safest: families and shared Wi-Fi look like one device.",
+   "kick": "Remove the second account. It can rejoin.",
+   "softban": "Remove it and keep removing it if it comes back."
+  },
+  "linksafety.action": {
+   "delete": "Remove it and say why.",
+   "warn": "Remove it and add a warning.",
+   "timeout": "Remove it, warn and mute them for a while.",
+   "log": "Leave it, just tell the mod log."
+  },
+  "imageguard.action": {
+   "delete": "Remove it and say why.",
+   "warn": "Remove it and add a warning.",
+   "timeout": "Remove it, warn and mute them for a while.",
+   "log": "Leave it, just tell the mod log."
+  },
+  "sentire.raid.response": {
+   "report": "Only tell the mod channel.",
+   "kick": "Remove them; they could come back.",
+   "ban": "Remove them and close the door they came through."
+  },
+  "music.search": {
+   "ytsearch": "YouTube.",
+   "ytmsearch": "YouTube Music: better for songs.",
+   "scsearch": "SoundCloud."
+  },
+  "imageguard.detector": {
+   "off": "Only pictures you've blocked with !imageguard block. Nothing to install.",
+   "nudenet": "NudeNet, on this computer. Private and free; pip install \"vectiq[nudenet]\".",
+   "nsfw-detector": "GantMan's model on this computer. Needs TensorFlow and a model download.",
+   "sightengine": "Sightengine's web API. Accurate; needs an account and keys in .env.",
+   "http": "Your own web API that answers with a score."
+  },
+  "moderation.warn_action": {
+   "timeout": "Mute them for a while.",
+   "kick": "Remove them; they can rejoin.",
+   "ban": "Remove them for good.",
+   "none": "Just count the warnings."
+  }
+ },
+ "hello": "Hi! I'm Vectiq. I'll ask you a few questions and set myself up for your community. It takes about five minutes. You can go back any time, and nothing changes until you say so.",
+ "ready": "That's everything. Here's what I'll change. Look it over, then I'll save it.",
+ "done": "All set! Thanks for having me.",
+ "modules": [
+  {
+   "name": "moderation",
+   "label": "Moderation",
+   "help": "Warnings, timeouts, kicks, bans, softbans, purge, lock and slowmode",
+   "group": "Safety",
+   "slot": "moderation"
+  },
+  {
+   "name": "appeals",
+   "label": "Ban appeals",
+   "help": "Banned people appeal by DM; moderators vote on it in a staff channel and a majority lifts the ban",
+   "group": "Safety",
+   "slot": "appeals"
+  },
+  {
+   "name": "linksafety",
+   "label": "Link safety",
+   "help": "Checks links against big blocklists (oisd.nl) and removes scam, malware and adult sites",
+   "group": "Safety",
+   "slot": "linksafety"
+  },
+  {
+   "name": "imageguard",
+   "label": "Image guard",
+   "help": "Polices pictures: a blocklist of known images, and optional nudity detection on this computer",
+   "group": "Safety",
+   "slot": "imageguard"
+  },
+  {
+   "name": "sentire",
+   "label": "Sentire",
+   "help": "Automod by Sentire (VectorPrivacy), run by you: screens messages, strikes that decay, raid containment and media checks",
+   "group": "Safety",
+   "slot": "automod"
+  },
+  {
+   "name": "sentire_official",
+   "label": "Sentire (official)",
+   "help": "Automod by the official Sentire-001 bot that VectorPrivacy runs: Vectiq invites it and manages its role; nothing to build",
+   "group": "Safety",
+   "slot": "automod"
+  },
+  {
+   "name": "verification",
+   "label": "Verification",
+   "help": "New members prove they're human before they can join in",
+   "group": "Safety",
+   "slot": "verification"
+  },
+  {
+   "name": "securitycam",
+   "label": "Security cam",
+   "help": "Copies every message into one staff channel",
+   "group": "Safety",
+   "slot": "securitycam"
+  },
+  {
+   "name": "welcome",
+   "label": "Welcome",
+   "help": "Welcome and goodbye messages, optional welcome DM",
+   "group": "Members",
+   "slot": "welcome"
+  },
+  {
+   "name": "onboarding",
+   "label": "Onboarding",
+   "help": "Welcome, verify, pick roles; tracked per member",
+   "group": "Members",
+   "slot": "onboarding"
+  },
+  {
+   "name": "roles",
+   "label": "Role menus",
+   "help": "Reaction role menus members can pick from",
+   "group": "Members",
+   "slot": "roles"
+  },
+  {
+   "name": "tickets",
+   "label": "Tickets",
+   "help": "Private support channels with transcripts",
+   "group": "Members",
+   "slot": "tickets"
+  },
+  {
+   "name": "events",
+   "label": "Event calendar",
+   "help": "Events with RSVPs, reminders and calendar pictures",
+   "group": "Community",
+   "slot": "events"
+  },
+  {
+   "name": "notifications",
+   "label": "Stream & video alerts",
+   "help": "Posts when a YouTube channel uploads, a Twitch channel goes live or any RSS feed has something new",
+   "group": "Community",
+   "slot": "notifications"
+  },
+  {
+   "name": "utility",
+   "label": "Utility",
+   "help": "Polls, reminders, user and community info",
+   "group": "Community",
+   "slot": "utility"
+  },
+  {
+   "name": "leveling",
+   "label": "Leveling",
+   "help": "XP for chatting, levels, rank cards, role rewards",
+   "group": "Fun",
+   "slot": "leveling"
+  },
+  {
+   "name": "economy",
+   "label": "Economy",
+   "help": "Coins, daily and work rewards, shop",
+   "group": "Fun",
+   "slot": "economy"
+  },
+  {
+   "name": "giveaways",
+   "label": "Giveaways",
+   "help": "Timed giveaways with reaction entry",
+   "group": "Fun",
+   "slot": "giveaways"
+  },
+  {
+   "name": "music",
+   "label": "Music",
+   "help": "Plays music in voice channels: search or links, a queue, loops, filters, vote-skips and a DJ role",
+   "group": "Fun",
+   "slot": "music"
+  },
+  {
+   "name": "games",
+   "label": "Mini games",
+   "help": "WebXDC mini games refereed by the bot",
+   "group": "Fun",
+   "slot": "games"
+  },
+  {
+   "name": "webhooks",
+   "label": "Webhooks",
+   "help": "Let outside tools (GitHub, Grafana...) post into channels, declared in YAML",
+   "group": "Integrations",
+   "slot": "webhooks"
+  },
+  {
+   "name": "mcp",
+   "label": "MCP server",
+   "help": "Lets Claude or any MCP client manage your communities: channels, roles, members, messages, modules and settings",
+   "group": "Integrations",
+   "slot": "mcp"
+  },
+  {
+   "name": "dashboard",
+   "label": "Web dashboard",
+   "help": "Manage everything from a browser",
+   "group": "Integrations",
+   "slot": "dashboard"
+  }
+ ]
+}

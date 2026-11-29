@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::db::{s, Db};
 use crate::p;
 
+pub mod dashboard;
 pub mod events;
 pub mod fun;
 pub mod members;
@@ -32,6 +33,7 @@ pub struct Stores {
     pub events: events::Events,
     pub notify: safety::Notify,
     pub games: fun::GameStats,
+    pub dashboard: dashboard::Dashboard,
 }
 
 impl Stores {
@@ -54,7 +56,8 @@ impl Stores {
             image_blocks: safety::ImageBlocks { db: db.clone() },
             events: events::Events { db: db.clone() },
             notify: safety::Notify { db: db.clone() },
-            games: fun::GameStats { db },
+            games: fun::GameStats { db: db.clone() },
+            dashboard: dashboard::Dashboard { db },
         }
     }
 }
@@ -112,6 +115,10 @@ impl Overrides {
                 p![path, value.to_string(), npub, crate::embed::chrono_now()],
             )
             .await?;
+        Ok(())
+    }
+    pub async fn clear(&self, path: &str) -> anyhow::Result<()> {
+        self.db.execute("DELETE FROM config_overrides WHERE path=?", p![path]).await?;
         Ok(())
     }
 }

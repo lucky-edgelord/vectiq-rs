@@ -52,7 +52,7 @@ pub async fn launch(
     Ok(g)
 }
 
-async fn announce(bot: &Bot, g: &Giveaway, winners: &[String]) {
+pub async fn announce(bot: &Bot, g: &Giveaway, winners: &[String]) {
     let text = if winners.is_empty() {
         format!("😢 Nobody entered the **{}** giveaway.", g.prize)
     } else {

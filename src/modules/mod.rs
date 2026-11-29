@@ -6,6 +6,7 @@ use crate::framework::Module;
 
 pub mod appeals;
 pub mod core;
+pub mod dashboard;
 pub mod economy;
 pub mod events;
 pub mod games;
@@ -58,5 +59,6 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         music::module(),
         sentire::module(),
         sentire_official::module(),
+        dashboard::module(),
     ]
 }

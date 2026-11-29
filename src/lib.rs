@@ -23,5 +23,6 @@ pub mod testing;
 pub mod updates;
 pub mod util;
 pub mod vector;
+pub mod web;
 pub mod webhooks;
 pub mod when;

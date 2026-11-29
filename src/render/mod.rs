@@ -16,6 +16,10 @@ static REGULAR: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.otf");
 static SEMI: &[u8] = include_bytes!("../../assets/fonts/Inter-SemiBold.otf");
 static BOLD: &[u8] = include_bytes!("../../assets/fonts/Inter-Bold.otf");
 
+/// The fonts, for the dashboard to serve.
+pub static FONT_FILES: [(&str, &[u8]); 3] =
+    [("Inter-Regular.otf", REGULAR), ("Inter-SemiBold.otf", SEMI), ("Inter-Bold.otf", BOLD)];
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Weight {
     Regular,
