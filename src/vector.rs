@@ -184,6 +184,17 @@ pub trait Vector: Send + Sync {
     async fn edit(&self, chat_id: &str, message_id: &str, text: &str) -> anyhow::Result<()>;
     async fn delete(&self, chat_id: &str, message_id: &str) -> anyhow::Result<()>;
     async fn send_bytes(&self, chat_id: &str, bytes: Vec<u8>, filename: &str, caption: &str) -> anyhow::Result<String>;
+    /// A file sent as a reply to `message_id`.
+    async fn reply_bytes(
+        &self,
+        chat_id: &str,
+        _message_id: &str,
+        bytes: Vec<u8>,
+        filename: &str,
+        caption: &str,
+    ) -> anyhow::Result<String> {
+        self.send_bytes(chat_id, bytes, filename, caption).await
+    }
 
     async fn communities(&self) -> Vec<String>;
     async fn community_name(&self, community_id: &str) -> String;
@@ -235,6 +246,14 @@ pub trait Vector: Send + Sync {
     /// A profile picture's web address, when the member published one.
     async fn avatar_url(&self, _npub: &str) -> Option<String> {
         None
+    }
+    /// The bot's own (name, about), as its profile says now.
+    async fn my_profile(&self) -> Option<(String, String)> {
+        None
+    }
+    /// Change the bot's own profile. Empty parts stay as they are; `picture` is a web address or a file path.
+    async fn set_profile(&self, _name: &str, _about: &str, _picture: &str) -> anyhow::Result<()> {
+        anyhow::bail!("changing the profile isn't supported here")
     }
     /// The SDK itself, for what only it can do (Mini App sessions). None in tests.
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
@@ -420,6 +439,20 @@ impl Vector for Sdk {
         }
         self.bot.channel(chat_id).send_bytes(bytes, filename, opts).await.map_err(err)
     }
+    async fn reply_bytes(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+        bytes: Vec<u8>,
+        filename: &str,
+        caption: &str,
+    ) -> anyhow::Result<String> {
+        let mut opts = vector_sdk::PostOptions::default().reply_to(message_id);
+        if !caption.is_empty() {
+            opts = opts.caption(caption);
+        }
+        self.bot.channel(chat_id).send_bytes(bytes, filename, opts).await.map_err(err)
+    }
     async fn communities(&self) -> Vec<String> {
         self.bot.communities().await.iter().map(|c| c.id().to_string()).collect()
     }
@@ -547,6 +580,22 @@ impl Vector for Sdk {
     }
     async fn avatar_url(&self, npub: &str) -> Option<String> {
         self.bot.cached_profile(npub).await.map(|p| p.avatar).filter(|a| a.starts_with("http"))
+    }
+    async fn my_profile(&self) -> Option<(String, String)> {
+        let me = self.bot.npub().to_string();
+        let p = match self.bot.cached_profile(&me).await.filter(|p| !p.name.is_empty() || !p.about.is_empty()) {
+            Some(p) => p,
+            None => self.bot.fetch_profile(&me).await?,
+        };
+        Some((if p.name.is_empty() { p.display_name } else { p.name }, p.about))
+    }
+    async fn set_profile(&self, name: &str, about: &str, picture: &str) -> anyhow::Result<()> {
+        let avatar = if picture.is_empty() || picture.starts_with("http://") || picture.starts_with("https://") {
+            picture.to_string()
+        } else {
+            self.bot.upload_image(picture).await.map_err(err)?
+        };
+        self.bot.update_profile(name, &avatar, "", about).await.map_err(err)
     }
     async fn avatar(&self, npub: &str) -> Option<Vec<u8>> {
         let url = self.bot.cached_profile(npub).await.map(|p| p.avatar).filter(|a| a.starts_with("http"))?;
@@ -788,6 +837,7 @@ pub enum Sent {
     DeleteChannel(String),
     Grant(String, String),
     DeleteRole(String),
+    Profile { name: String, about: String, picture: String },
 }
 
 #[derive(Default)]
@@ -814,6 +864,8 @@ pub struct FakeState {
     pub layout: Layout,
     /// What `message` finds: id -> (text, author).
     pub messages: HashMap<String, (String, String)>,
+    /// the bot's own (name, about)
+    pub profile: Option<(String, String)>,
     next: u64,
 }
 
@@ -875,6 +927,23 @@ impl Fake {
 impl Vector for Fake {
     fn npub(&self) -> String {
         self.me.clone()
+    }
+    async fn my_profile(&self) -> Option<(String, String)> {
+        self.with(|s| s.profile.clone())
+    }
+    async fn set_profile(&self, name: &str, about: &str, picture: &str) -> anyhow::Result<()> {
+        self.with(|s| {
+            let (mut n, mut a) = s.profile.clone().unwrap_or_default();
+            if !name.is_empty() {
+                n = name.into();
+            }
+            if !about.is_empty() {
+                a = about.into();
+            }
+            s.profile = Some((n, a));
+            s.sent.push(Sent::Profile { name: name.into(), about: about.into(), picture: picture.into() });
+        });
+        Ok(())
     }
     async fn send(&self, chat_id: &str, text: &str) -> anyhow::Result<String> {
         let id = self.id();

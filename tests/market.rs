@@ -1,7 +1,6 @@
 //! The marketplace's code modules, built in: each against a stand-in server where it needs one.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -105,7 +104,7 @@ async fn run_code_answers_reruns_on_edit_and_cleans_up() {
         text: format!("!run py\n{B}\nraise SystemExit('nope')\n{B}"),
     })
     .await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    bot.idle().await;
     let edited = fake.sent().into_iter().find_map(|s| {
         if let Sent::Edit { text, message, .. } = s {
             Some((text, message))
@@ -118,7 +117,7 @@ async fn run_code_answers_reruns_on_edit_and_cleans_up() {
     assert!(text.contains("errors") && text.contains("nope") && text.contains("exit 1"), "{text}");
     // deleting the message takes the answer with it
     bot.handle(Event::Delete { chat_id: "c1".into(), message_id: m.id.clone(), by: None }).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    bot.idle().await;
     assert!(fake.sent().iter().any(|s| matches!(s, Sent::Delete { message, .. } if *message == out_id)));
     // unknown languages and no code
     bot.dispatch(say(MEMBER, &format!("!run cobol\n{B}\nx\n{B}"))).await;
@@ -164,7 +163,7 @@ async fn ai_automod_removes_what_the_model_flags() {
     bot.handle(Event::Message(spam.clone())).await;
     bot.handle(Event::Message(say(MEMBER, "what a lovely afternoon"))).await;
     bot.handle(Event::Message(say(MEMBER, "short"))).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    bot.idle().await;
     let deleted: Vec<String> = fake
         .sent()
         .into_iter()
@@ -232,7 +231,7 @@ async fn reactions_post_a_picture_from_the_folder() {
     let yaml = format!("modules: {{reactions: true}}\nreactions: {{images_dir: \"{}\", chance: 100, mode: words, triggers: \"happy: yay\", source: local}}\n", dir.display());
     let (bot, fake) = rig(modules::all(), &yaml).await;
     bot.handle(Event::Message(say(MEMBER, "yay we did it"))).await;
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    bot.idle().await;
     assert!(
         fake.sent().iter().any(|s| matches!(s, Sent::File { filename, .. } if filename == "yay.gif")),
         "{:?}",
@@ -243,7 +242,7 @@ async fn reactions_post_a_picture_from_the_folder() {
     // within the cooldown: quiet
     let n = fake.sent().len();
     bot.handle(Event::Message(say(MEMBER, "yay again"))).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    bot.idle().await;
     assert_eq!(fake.sent().len(), n);
     // owners edit the triggers from chat
     bot.dispatch(say(vectiq::testing::OWNER, "!reactadd sad oh no")).await;
@@ -372,7 +371,7 @@ mod visual_novel {
             by: MOD.into(),
         })
         .await;
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        bot.idle().await;
         assert!(!fake.sent().iter().any(|s| matches!(s, Sent::File { filename, .. } if filename == "vn-map.jpg")));
         bot.handle(Event::Reaction {
             chat_id: "c1".into(),
@@ -382,7 +381,7 @@ mod visual_novel {
             by: MEMBER.into(),
         })
         .await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        bot.idle().await;
         assert!(fake.sent().iter().any(|s| matches!(s, Sent::File { filename, .. } if filename == "vn-map.jpg")));
         let map_footer = fake
             .sent()
@@ -404,7 +403,7 @@ mod visual_novel {
             by: MEMBER.into(),
         })
         .await;
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        bot.idle().await;
         assert!(
             fake.sent()
                 .iter()
@@ -430,7 +429,7 @@ mod visual_novel {
         reply.reply_to = Some(last_screen);
         let before = fake.sent().len();
         bot.handle(Event::Message(reply)).await;
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        bot.idle().await;
         assert!(fake.sent().len() > before);
         bot.dispatch(say(MEMBER, "!vngo grove")).await;
         assert_eq!(fake.last(), "❌ You're already at the grove.");
@@ -531,7 +530,7 @@ mod fable_game {
             by: MEMBER.into(),
         })
         .await;
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        bot.idle().await;
         assert!(fake.texts().iter().any(|t| t.starts_with("✅") && t.contains("claimed")), "{:?}", fake.texts());
         bot.dispatch(say(MEMBER, "!harem")).await;
         assert!(fake.last().contains("characters (1)"), "{}", fake.last());
@@ -570,7 +569,7 @@ mod fable_game {
             by: MEMBER.into(),
         })
         .await;
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        bot.idle().await;
         assert_eq!(st.owner("g1", mine).as_deref(), Some(MEMBER), "only the other side can accept");
         bot.handle(Event::Reaction {
             chat_id: "c1".into(),
@@ -580,7 +579,7 @@ mod fable_game {
             by: alice.into(),
         })
         .await;
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        bot.idle().await;
         assert_eq!(
             (st.owner("g1", mine).as_deref(), st.owner("g1", theirs.id).as_deref()),
             (Some(alice), Some(MEMBER))
@@ -723,5 +722,471 @@ mod quantum_lab {
         bot.dispatch(say(MEMBER, "!qc run")).await;
         assert_eq!(fake.last(), "❌ Your circuit is empty. Start with `!qc h 0`.");
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+mod kitsune_bot {
+    use super::*;
+    use vectiq::modules::market::kitsune::{self, guess, sentences, split_lines, video};
+    use vectiq::testing::OWNER;
+
+    /// 20 small sprite frames, as the marketplace ships them (mood/frame.webp).
+    fn sprites() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("kit-sprites-{}-{}", std::process::id(), rand::random::<u32>()));
+        for (i, mood) in video::MOODS.iter().enumerate() {
+            std::fs::create_dir_all(dir.join(mood)).unwrap();
+            for (j, name) in video::FRAMES.iter().enumerate() {
+                let im = image::RgbaImage::from_fn(40, 60, |x, y| {
+                    image::Rgba([(i * 40) as u8, (j * 60) as u8, (x + y) as u8, if x > 5 { 255 } else { 0 }])
+                });
+                let mut out = std::fs::File::create(dir.join(mood).join(format!("{name}.webp"))).unwrap();
+                image::DynamicImage::ImageRgba8(im).write_to(&mut out, image::ImageFormat::WebP).unwrap();
+            }
+        }
+        dir
+    }
+
+    fn files(fake: &vectiq::vector::Fake) -> Vec<(String, usize, String)> {
+        fake.sent()
+            .into_iter()
+            .filter_map(|s| {
+                if let Sent::File { filename, bytes, caption, .. } = s {
+                    Some((filename, bytes, caption))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    fn reacts(fake: &vectiq::vector::Fake) -> Vec<(String, String)> {
+        fake.sent()
+            .into_iter()
+            .filter_map(|s| if let Sent::React { message, emoji, .. } = s { Some((message, emoji)) } else { None })
+            .collect()
+    }
+
+    fn last_id(fake: &vectiq::vector::Fake) -> String {
+        fake.sent()
+            .into_iter()
+            .rev()
+            .find_map(|s| match s {
+                Sent::Message { id, .. } => Some(id),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn moods_and_spoken_lines_like_python() {
+        assert_eq!(guess("Haha, that's awesome!"), "happy");
+        assert_eq!(guess("Ugh, spoilers are the worst."), "mad");
+        assert_eq!(guess("Aww, you're too nice, I'm blushing."), "shy");
+        assert_eq!(guess("The weather is a thing."), "neutral");
+        assert_eq!(guess("happy and sad"), "neutral"); // a tie
+        assert_eq!(guess("unhappy"), "neutral"); // the word has to start there
+        assert_eq!(
+            sentences("Hi there! How are you?\nFine… thanks. 3.5 stars"),
+            vec!["Hi there!", "How are you?", "Fine…", "thanks.", "3.5 stars"]
+        );
+        let long = "This is a really long sentence that keeps going, with many words in it, far past what fits on one line of subtitles.";
+        let lines = split_lines(long);
+        assert_eq!(
+            lines,
+            vec![
+                "This is a really long sentence that keeps going, with many words in it, far",
+                "past what fits on one line of subtitles."
+            ]
+        );
+        assert_eq!(split_lines(&"x".repeat(170)).iter().map(|l| l.len()).collect::<Vec<_>>(), vec![81, 81, 8]);
+        assert_eq!(video::srt_time(3_723_456_789), "01:02:03,456");
+        assert_eq!(video::srt_text(&[(0, 1_500_000, "Hi".into())]), "1\n00:00:00,000 --> 00:00:01,500\nHi\n\n");
+        assert_eq!(video::escape_filter_path("C:\\a'b"), "C\\:\\\\a\\'b");
+        // a loud stretch opens her mouth (and flaps it), silence keeps it shut
+        let mut y = vec![0.0f32; 22050];
+        y.extend((0..22050).map(|i| (i as f32 / 10.0).sin() * 0.5));
+        let m = video::mouth_track(&y, video::SMOOTH_FPS);
+        assert_eq!(m.len(), 49); // ceil(44100 / 918), as numpy pads
+        assert!(!m[..20].iter().any(|v| *v) && m[30..].iter().filter(|v| **v).count() > 10 && m[30..].contains(&false));
+        let a = video::audio_analysis(&y);
+        let numpy: Vec<usize> = [vec![0; 16], vec![2; 16], vec![0]].concat(); // what the Python module computes
+        assert_eq!(a, numpy);
+        let blinks = video::blink_track(24 * 10, 24, &mut rand::rngs::StdRng::seed_from_u64(1));
+        assert!(blinks.iter().filter(|b| **b).count() >= 6);
+        use rand::SeedableRng;
+    }
+
+    #[tokio::test]
+    async fn kit_talks_remembers_and_counts_votes() {
+        let app = Router::new().route(
+            "/api/chat",
+            post(|Json(b): Json<Value>| async move {
+                let first = b["messages"][0]["content"].as_str().unwrap_or("").to_string();
+                let line = if first.starts_with("You maintain Kitsune's long-term memory") {
+                    assert!(first.contains("Kitsune: Haha"), "{first}");
+                    "Likes Frieren. Calls her kit."
+                } else {
+                    assert!(first.contains("You are Kitsune") && first.contains("You are talking with"));
+                    "Haha, that's awesome, kit!"
+                };
+                Json(json!({"message": {"role": "assistant", "content": line}}))
+            }),
+        );
+        let url = serve(app).await;
+        let dir = sprites();
+        let yaml = format!(
+            "modules: {{kitsune: true}}\nkitsune: {{ollama_host: \"{url}\", sprites_url: \"{}\", compact_after: 2, keep_recent: 0, video_size: 128}}\n",
+            dir.display()
+        );
+        let (bot, fake) = rig(modules::all(), &yaml).await;
+        bot.dispatch(say(MEMBER, "!kit")).await;
+        assert!(fake.last().starts_with("🦊 Hm? Say something, kit."));
+        let msg = say(MEMBER, "!kit I finished Frieren");
+        bot.dispatch(msg.clone()).await;
+        assert_eq!(fake.last(), "Haha, that's awesome, kit!");
+        let answer = last_id(&fake);
+        let r = reacts(&fake);
+        assert!(r.contains(&(msg.id.clone(), "😄".into())), "{r:?}");
+        assert!(r.contains(&(answer.clone(), "👍".into())) && r.contains(&(answer.clone(), "👎".into())));
+        // her own 👍 doesn't count; theirs does, and taking it back removes it
+        for by in [bot.vector.npub(), MEMBER.to_string()] {
+            bot.handle(Event::Reaction {
+                chat_id: "c1".into(),
+                community_id: Some("g1".into()),
+                message_id: answer.clone(),
+                emoji: "👍".into(),
+                by,
+            })
+            .await;
+        }
+        bot.idle().await;
+        let st = kitsune::store(&bot).unwrap();
+        assert_eq!((st.stats()["up"].clone(), st.stats()["text"].clone()), (json!(1), json!(1)));
+        bot.handle(Event::ReactionRemoved {
+            chat_id: "c1".into(),
+            community_id: Some("g1".into()),
+            message_id: answer.clone(),
+            by: MEMBER.into(),
+            still: vec![],
+        })
+        .await;
+        bot.idle().await;
+        assert_eq!(st.stats()["up"], json!(0));
+        // a reply to her answer carries on (in text), quoting what she said; then the memory is compacted
+        let mut again = say(MEMBER, "Who's your favourite?");
+        again.reply_to = Some(answer.clone());
+        bot.handle(Event::Message(again)).await;
+        bot.idle().await;
+        assert_eq!(fake.texts().iter().filter(|t| t.as_str() == "Haha, that's awesome, kit!").count(), 2);
+        assert!(st.recent(8)[0].prompt.starts_with("(Replying to what you said: \"Haha, that's awesome, kit!\")"));
+        bot.dispatch(say(MEMBER, "!kitmemory")).await;
+        assert_eq!(fake.last(), "🦊 What I remember about you:\n> Likes Frieren. Calls her kit.");
+        bot.dispatch(say(MEMBER, "!kitforget")).await;
+        assert_eq!(fake.last(), "🦊 Forgotten. Who are you again?");
+        bot.dispatch(say(MEMBER, "!kitforget")).await;
+        assert_eq!(fake.last(), "🦊 We haven't even talked yet, kit.");
+        bot.dispatch(say(MEMBER, "!kitmemory")).await;
+        assert_eq!(fake.last(), "🦊 Nothing yet, kit. Talk to me!");
+        // a video without a voice falls back to text and says why
+        bot.dispatch(say(MEMBER, "!kitsune hello")).await;
+        assert!(fake.last().starts_with("Haha, that's awesome, kit!\n\n-# No video: "), "{}", fake.last());
+        assert_eq!(st.stats()["text"], json!(3));
+        // faces
+        bot.dispatch(say(MEMBER, "!kitface shy")).await;
+        bot.dispatch(say(MEMBER, "!kitface nope")).await;
+        let f = files(&fake);
+        assert_eq!(
+            f.iter().map(|x| (x.0.as_str(), x.2.as_str())).collect::<Vec<_>>(),
+            vec![("shy.png", "-# shy"), ("happy.png", "-# happy")]
+        );
+        // the dashboard
+        let page = bot.module("kitsune").unwrap().dashboard_panel(&bot, None, OWNER).await.unwrap();
+        let text = page.to_string();
+        assert!(
+            text.contains("Latest chats") && text.contains("Make the bot Kitsune") && text.contains("\"People\""),
+            "{text}"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn kitprofile_gives_the_bot_her_name_and_picture() {
+        let (bot, fake) = rig(modules::all(), "modules: {kitsune: true}\nkitsune: {sprites_url: /nowhere}\n").await;
+        bot.dispatch(say(MEMBER, "!kitprofile")).await;
+        assert_eq!(fake.last(), "Only the bot's owners can change the bot's profile.");
+        bot.dispatch(say(OWNER, "!kitprofile")).await;
+        assert_eq!(fake.last(), "🦊 Done, I'm Kitsune now. It can take a minute to show everywhere.");
+        let p = fake
+            .sent()
+            .into_iter()
+            .find_map(
+                |s| if let Sent::Profile { name, about, picture } = s { Some((name, about, picture)) } else { None },
+            )
+            .unwrap();
+        assert_eq!(p.0, "Kitsune");
+        assert!(
+            p.1.starts_with("🦊 The Fox Mafia's")
+                && p.2.ends_with("kitsune/avatar.png")
+                && std::path::Path::new(&p.2).is_file()
+        );
+        assert_eq!(bot.config().str("profile.name", ""), "Kitsune");
+        // the picture is uploaded once: applying again changes nothing
+        fake.clear();
+        assert!(vectiq::profile::apply(&bot).await.is_empty());
+        let page = bot.module("kitsune").unwrap().dashboard_panel(&bot, None, OWNER).await.unwrap().to_string();
+        assert!(!page.contains("Make the bot Kitsune"));
+        // with no sprites she isn't ready, and says so
+        bot.dispatch(say(MEMBER, "!kit hi")).await;
+        assert!(
+            fake.last()
+                .starts_with("🦊 I'm not ready yet: couldn't get her sprites from /nowhere (happy/open_closed: "),
+            "{}",
+            fake.last()
+        );
+    }
+
+    #[tokio::test]
+    async fn kitsune_answers_in_a_talking_video() {
+        if !video::which("ffmpeg") || !video::which("ffprobe") {
+            eprintln!("no ffmpeg here: skipping the video");
+            return;
+        }
+        let wav = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=0.6", "-f", "mp3", "pipe:1"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert!(!wav.is_empty());
+        let voice = Router::new()
+            .route(
+                "/ai/generate-voice",
+                post(move |Json(b): Json<Value>| {
+                    let wav = wav.clone();
+                    async move {
+                        assert_eq!((b["seed"].as_str(), b["version"].as_str()), (Some("Aurae"), Some("v2")));
+                        wav
+                    }
+                }),
+            )
+            .route(
+                "/api/chat",
+                post(|| async {
+                    Json(json!({"message": {"content": "Hello there, kit. Ugh, spoilers are the worst!"}}))
+                }),
+            );
+        let url = serve(voice).await;
+        let dir = sprites();
+        let yaml = format!(
+            "modules: {{kitsune: true}}\nkitsune: {{ollama_host: \"{url}\", sprites_url: \"{}\", video_size: 128}}\n",
+            dir.display()
+        );
+        let (bot, fake) = rig(modules::all(), &yaml).await;
+        bot.update_config(|c| {
+            c.env.insert("NOVELAI_TOKEN".into(), "test".into());
+            c.env.insert("KITSUNE_NOVELAI_URL".into(), url.clone());
+        });
+        let msg = say(MEMBER, "!kitsune hi");
+        bot.dispatch(msg.clone()).await;
+        let f = files(&fake);
+        assert_eq!(f.len(), 1, "{:?}", fake.sent());
+        assert!(f[0].0 == "kitsune.mp4" && f[0].1 > 1000, "{f:?}");
+        assert!(reacts(&fake).contains(&(msg.id, "😠".into())));
+        assert_eq!(kitsune::store(&bot).unwrap().stats()["video"], json!(1));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+mod vectoria_bot {
+    use super::*;
+    use vectiq::modules::market::vectoria::{self, brain, video};
+    use vectiq::testing::OWNER;
+
+    #[test]
+    fn her_notes_and_her_voice_text_match_python() {
+        let mut w: Vec<String> =
+            brain::words("sendUpdate HTMLParser using the WebXDC apps_list v2 ABc").into_iter().collect();
+        w.sort();
+        assert_eq!(
+            w,
+            [
+                "abc",
+                "app",
+                "apps_list",
+                "bc",
+                "html",
+                "htmlparser",
+                "list",
+                "parser",
+                "send",
+                "sendupdate",
+                "update",
+                "v2",
+                "web",
+                "webxdc",
+                "xdc"
+            ]
+        );
+        let notes = brain::Notes::new(&brain::NOTE_FILES);
+        let ctx = notes.context("How do I send an update from a webxdc app?", 3, 3500);
+        assert!(
+            ctx.starts_with("[sendUpdate]\nwindow.webxdc.sendUpdate(update, descr). The update is sent to all peers"),
+            "{ctx}"
+        );
+        assert_eq!(ctx.chars().count(), 1470);
+        assert_eq!(notes.context("hello", 3, 3500), "");
+        assert_eq!(
+            video::sayable("Use the **webxdc** SDK & `sendUpdate()` — see https://x.y/z… 100% done = yes; “ok”"),
+            "Use the web ex dee cee ess dee kay and sendUpdate , see link 100 percent done equals yes; ok"
+        );
+        assert_eq!(
+            video::sentences("See e.g. the docs. Then Mr. Smith ran! Ok?\nNext line. X. Y"),
+            ["See e.g. the docs.", "Then Mr. Smith ran!", "Ok?", "Next line.", "X. Y"]
+        );
+        assert_eq!(
+            video::trim_spoken("One. Two two. Three three three. Four.", 3, 240),
+            "One. Two two. Three three three."
+        );
+        assert_eq!(video::trim_spoken(&"word ".repeat(80), 3, 240), format!("{}word.", "word ".repeat(47)));
+        assert_eq!(video::rate_args(4.2, 450), ["-crf", "31", "-maxrate", "815k", "-bufsize", "1630k"]);
+        assert_eq!(video::rate_args(3.0, 0), ["-crf", "31"]);
+        assert_eq!(
+            video::moving_graph(512, 1.0, Some("SUBS")),
+            "[0:v]split[a][b];[b]crop=iw:26:0:'clip(mod(t*138.2\\,538)-26\\,0\\,486)'[band];[a][band]overlay=x='7*sin(t*37)':y='clip(mod(t*138.2\\,538)-26\\,0\\,486)':eval=frame,format=yuv420p,noise=alls=9:allf=t+u,SUBS[v]"
+        );
+        assert_eq!(
+            video::moving_graph(128, 2.0, None),
+            "[0:v]split[a][b];[b]crop=iw:6:0:'clip(mod(t*34.6\\,134)-6\\,0\\,122)'[band];[a][band]overlay=x='4*sin(t*37)':y='clip(mod(t*34.6\\,134)-6\\,0\\,122)':eval=frame,format=yuv420p,noise=alls=18:allf=t+u[v]"
+        );
+        assert!(video::still_png().unwrap().starts_with(b"\x89PNG"));
+    }
+
+    #[tokio::test]
+    async fn vec_searches_the_web_and_keeps_talking() {
+        let app = Router::new()
+            .route(
+                "/api/chat",
+                post(|Json(b): Json<Value>| async move {
+                    let msgs = b["messages"].as_array().unwrap().clone();
+                    let system = msgs[0]["content"].as_str().unwrap_or("").to_string();
+                    if system.starts_with("You maintain Vectoria's long-term memory") {
+                        assert!(b.get("tools").is_none());
+                        return Json(json!({"message": {"content": "Builds a webxdc game."}}));
+                    }
+                    assert!(system.contains("You live in the community \"Test community\"") || system.contains("community"), "{system}");
+                    let last = msgs.last().unwrap();
+                    if last["role"] == "tool" {
+                        assert!(last["content"].as_str().unwrap().contains("webxdc.org/docs"));
+                        return Json(json!({"message": {"content": "<think>hmm</think>Call `sendUpdate`, according to the webxdc spec."}}));
+                    }
+                    if b.get("tools").is_some() && last["content"].as_str().unwrap_or("").contains("latest") {
+                        return Json(json!({"message": {"content": "", "tool_calls": [{"function": {"name": "web_search", "arguments": {"query": "webxdc latest"}}}]}}));
+                    }
+                    Json(json!({"message": {"content": "Hi! Ask me about bots."}}))
+                }),
+            )
+            .route(
+                "/api/web_search",
+                post(|Json(b): Json<Value>| async move {
+                    assert_eq!(b["max_results"], json!(5));
+                    Json(json!({"results": [{"title": "webxdc docs", "url": "https://webxdc.org/docs", "content": "sendUpdate..."}]}))
+                }),
+            );
+        let url = serve(app).await;
+        let yaml = format!(
+            "modules: {{vectoria: true}}\nvectoria: {{ollama_host: \"{url}\", compact_after: 2, keep_recent: 0}}\n"
+        );
+        let (bot, fake) = rig(modules::all(), &yaml).await;
+        bot.update_config(|c| {
+            c.env.insert("OLLAMA_API_KEY".into(), "k".into());
+            c.env.insert("VECTORIA_WEB_API".into(), url.clone());
+        });
+        bot.dispatch(say(MEMBER, "!vec")).await;
+        assert_eq!(fake.last(), "Ask me something! `!vec <question>` for text, `!vectoria <question>` for video.");
+        bot.dispatch(say(MEMBER, "!vec what's the latest webxdc API?")).await;
+        assert_eq!(fake.last(), "Call `sendUpdate`, according to the webxdc spec.");
+        let answer = fake
+            .sent()
+            .into_iter()
+            .rev()
+            .find_map(|s| if let Sent::Message { id, .. } = s { Some(id) } else { None })
+            .unwrap();
+        let mut again = say(MEMBER, "thanks");
+        again.reply_to = Some(answer.clone());
+        bot.handle(Event::Message(again)).await;
+        bot.idle().await;
+        assert_eq!(fake.last(), "Hi! Ask me about bots.");
+        bot.dispatch(say(MEMBER, "!vecmemory")).await;
+        assert_eq!(fake.last(), "What I remember about you:\n> Builds a webxdc game.");
+        bot.handle(Event::Reaction {
+            chat_id: "c1".into(),
+            community_id: Some("g1".into()),
+            message_id: answer,
+            emoji: "👎".into(),
+            by: MEMBER.into(),
+        })
+        .await;
+        bot.idle().await;
+        let st = vectoria::store(&bot).unwrap();
+        assert_eq!((st.stats()["down"].clone(), st.stats()["text"].clone()), (json!(1), json!(2)));
+        assert!(st.recent(8).iter().any(|r| r.score == -1));
+        // no voice yet: the video ask answers in text and says how to get one
+        if video::ready(vectoria::sam(&bot).as_deref()).contains("SAM") {
+            bot.dispatch(say(MEMBER, "!vectoria hi")).await;
+            assert_eq!(
+                fake.last(),
+                "Hi! Ask me about bots.\n\n-# No video: her voice (SAM) isn't built yet. An owner can run `!vecvoice`."
+            );
+        }
+        bot.dispatch(say(MEMBER, "!vecforget")).await;
+        assert_eq!(fake.last(), "Memory wiped. Hello, stranger.");
+        bot.dispatch(say(MEMBER, "!vecvoice")).await;
+        assert_eq!(fake.last(), "Only the bot's owners can build my voice.");
+        bot.dispatch(say(MEMBER, "!vecprofile")).await;
+        assert_eq!(fake.last(), "Only the bot's owners can change its profile.");
+        bot.dispatch(say(OWNER, "!vecprofile")).await;
+        assert_eq!(
+            fake.last(),
+            "✅ I'm Vectoria now: name, about text and picture. It can take a minute to show everywhere."
+        );
+        assert!(fake.sent().iter().any(|s| matches!(s, Sent::Profile { name, .. } if name == "Vectoria")));
+        bot.dispatch(say(MEMBER, "!vecface")).await;
+        assert!(fake.sent().iter().any(|s| matches!(s, Sent::File { filename, .. } if filename == "vectoria.png")));
+        let page = bot.module("vectoria").unwrap().dashboard_panel(&bot, None, OWNER).await.unwrap().to_string();
+        assert!(page.contains("Latest questions") && !page.contains("Make the bot Vectoria"), "{page}");
+    }
+
+    /// Runs where SAM is built (set VECTORIA_TEST_SAM to its path) and ffmpeg is installed.
+    #[tokio::test]
+    async fn vectoria_answers_in_a_vhs_video() {
+        let Ok(sam) = std::env::var("VECTORIA_TEST_SAM") else {
+            eprintln!("VECTORIA_TEST_SAM isn't set: skipping her video");
+            return;
+        };
+        if !video::ready(Some(&sam)).is_empty() {
+            return;
+        }
+        let app = Router::new().route(
+            "/api/chat",
+            post(|| async {
+                Json(json!({"message": {"content": "Call sendUpdate with a payload. Every peer gets it."}}))
+            }),
+        );
+        let url = serve(app).await;
+        let yaml = format!(
+            "modules: {{vectoria: true}}\nvectoria: {{ollama_host: \"{url}\", sam_bin: \"{sam}\", video_size: 128}}\n"
+        );
+        let (bot, fake) = rig(modules::all(), &yaml).await;
+        let msg = say(MEMBER, "!vectoria how do I sync?");
+        bot.dispatch(msg.clone()).await;
+        let f: Vec<(String, usize)> = fake
+            .sent()
+            .into_iter()
+            .filter_map(|s| if let Sent::File { filename, bytes, .. } = s { Some((filename, bytes)) } else { None })
+            .collect();
+        assert!(f.len() == 1 && f[0].0 == "vectoria.mp4" && f[0].1 > 1000 && f[0].1 < 450 * 1024, "{:?}", fake.sent());
+        assert!(fake
+            .sent()
+            .iter()
+            .any(|s| matches!(s, Sent::React { message, emoji, .. } if *message == msg.id && emoji == "💻")));
     }
 }

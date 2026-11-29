@@ -18,6 +18,7 @@ pub mod manage;
 pub mod mcp;
 pub mod modules;
 pub mod music;
+pub mod profile;
 pub mod render;
 pub mod run;
 pub mod sentire;

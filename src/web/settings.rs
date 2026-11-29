@@ -250,6 +250,9 @@ pub async fn save_overrides_for(
     }
     let mut bad = None;
     bot.update_config(|c| bad = c.apply_overrides(merged).err());
+    if bad.is_none() && changes.iter().any(|(p, _)| p.starts_with("profile.")) {
+        crate::profile::apply(bot).await;
+    }
     Ok(bad.map_or(Ok(()), |e| Err(e.0)))
 }
 

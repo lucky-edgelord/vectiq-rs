@@ -38,6 +38,8 @@ pub struct Bot {
     pub changed: tokio::sync::Notify,
     pub started: Instant,
     state: std::sync::Mutex<std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>>,
+    /// Event handlers and background work still running (see [`Bot::idle`]).
+    busy: Arc<tokio::sync::watch::Sender<usize>>,
 }
 
 impl Bot {
@@ -87,7 +89,34 @@ impl Bot {
             changed: tokio::sync::Notify::new(),
             started: Instant::now(),
             state: Default::default(),
+            busy: Arc::new(tokio::sync::watch::channel(0).0),
         })
+    }
+
+    /// Run `fut` in the background, counted until it ends, so [`Bot::idle`] can wait for it.
+    pub fn spawn<F>(&self, fut: F) -> tokio::task::JoinHandle<F::Output>
+    where
+        F: std::future::Future + Send + 'static,
+        F::Output: Send + 'static,
+    {
+        struct Done(Arc<tokio::sync::watch::Sender<usize>>);
+        impl Drop for Done {
+            fn drop(&mut self) {
+                self.0.send_modify(|n| *n -= 1);
+            }
+        }
+        self.busy.send_modify(|n| *n += 1);
+        let done = Done(self.busy.clone());
+        tokio::spawn(async move {
+            let _done = done;
+            fut.await
+        })
+    }
+
+    /// Wait until every event handler and background job started with [`Bot::spawn`] has finished.
+    pub async fn idle(&self) {
+        let mut rx = self.busy.subscribe();
+        let _ = rx.wait_for(|n| *n == 0).await;
     }
 
     /// A module's in-memory state, one per bot (made on first use). Commands and listeners share it.
@@ -267,12 +296,14 @@ impl Bot {
     pub async fn handle(self: &Arc<Self>, event: Event) {
         if matches!(event, Event::Ready) {
             self.mark_ready();
+            let bot = self.clone();
+            self.spawn(async move { crate::profile::apply(&bot).await });
         }
         for m in self.active() {
             let bot = self.clone();
             let ev = event.clone();
             // one module's slow or failing handler must not hold up the others
-            tokio::spawn(async move { m.on_event(&bot, &ev).await });
+            self.spawn(async move { m.on_event(&bot, &ev).await });
         }
         if let Event::Message(msg) = event {
             self.dispatch(msg).await;
