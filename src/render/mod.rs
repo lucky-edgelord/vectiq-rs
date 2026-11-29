@@ -3,6 +3,7 @@
 
 pub mod calendar;
 pub mod cards;
+pub mod music;
 
 use std::sync::OnceLock;
 
@@ -223,6 +224,42 @@ impl Canvas {
             let (dx, dy) = (ix as f32 + 0.5 - r, iy as f32 + 0.5 - r);
             let d = (dx * dx + dy * dy).sqrt();
             let a = (r - d + 0.5).clamp(0.0, 1.0); // soft edge, one pixel wide
+            if a <= 0.0 {
+                continue;
+            }
+            let (px, py) = (x as i32 + ix as i32, y as i32 + iy as i32);
+            if px < 0 || py < 0 || px >= pw || py >= ph {
+                continue;
+            }
+            let i = ((py * pw + px) * 4) as usize;
+            for k in 0..3 {
+                data[i + k] = (p[k] as f32 * a + data[i + k] as f32 * (1.0 - a)).round() as u8;
+            }
+        }
+    }
+
+    /// The picture so far, as RGB.
+    pub fn to_rgb(&self) -> image::RgbImage {
+        let (w, h) = (self.px.width(), self.px.height());
+        let d = self.px.data();
+        image::RgbImage::from_fn(w, h, |x, y| {
+            let i = ((y * w + x) * 4) as usize;
+            image::Rgb([d[i], d[i + 1], d[i + 2]])
+        })
+    }
+
+    /// Paste a picture with rounded corners (radius 0 = square), with soft one-pixel edges.
+    pub fn paste_rounded(&mut self, img: &image::RgbImage, x: f32, y: f32, radius: f32) {
+        let (w, h) = (img.width() as f32, img.height() as f32);
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let data = self.px.data_mut();
+        for (ix, iy, p) in img.enumerate_pixels() {
+            let (fx, fy) = (ix as f32 + 0.5, iy as f32 + 0.5);
+            // distance outside the rounded rectangle, measured from the nearest corner centre
+            let cx = fx.clamp(radius, w - radius);
+            let cy = fy.clamp(radius, h - radius);
+            let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
+            let a = if radius <= 0.0 { 1.0 } else { (radius - d + 0.5).clamp(0.0, 1.0) };
             if a <= 0.0 {
                 continue;
             }

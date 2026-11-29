@@ -72,7 +72,7 @@ pub fn initials(name: &str) -> String {
     out.to_uppercase()
 }
 
-fn hue(ident: &str) -> Rgb {
+pub fn hue(ident: &str) -> Rgb {
     let h = Sha256::digest(ident.as_bytes());
     let n = ((h[0] as usize) << 16 | (h[1] as usize) << 8 | h[2] as usize) % 6;
     let palette = [(52, 120, 246), (160, 90, 230), (240, 120, 90), (60, 190, 170), (225, 170, 60), (220, 90, 150)];

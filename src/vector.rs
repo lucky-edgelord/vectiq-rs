@@ -2,7 +2,7 @@
 //! everything in memory so every module can be tested without a network.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
@@ -158,6 +158,87 @@ pub trait Vector: Send + Sync {
     /// The SDK itself, for what only it can do (Mini App sessions). None in tests.
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
         None
+    }
+    /// Who is in a voice channel now (npubs).
+    fn voice_members(&self, _channel_id: &str) -> Vec<String> {
+        vec![]
+    }
+    /// Join a voice channel to play audio into it.
+    async fn join_voice(&self, _channel_id: &str) -> anyhow::Result<Arc<dyn VoiceLink>> {
+        anyhow::bail!("this build has no voice support")
+    }
+}
+
+/// A voice call the bot is in: what the music player needs from it.
+pub trait VoiceLink: Send + Sync {
+    fn channel_id(&self) -> String;
+    /// Queue 48 kHz mono PCM; false once the call is over.
+    fn say(&self, pcm: &[i16]) -> bool;
+    /// Audio queued but not yet sent.
+    fn queued(&self) -> std::time::Duration;
+    /// Drop what is queued.
+    fn hush(&self);
+    fn ended(&self) -> bool;
+    fn leave(&self);
+}
+
+#[cfg(feature = "voice")]
+pub struct SdkVoice {
+    channel: String,
+    call: Mutex<Option<vector_sdk::voice::VoiceCall>>,
+}
+
+#[cfg(feature = "voice")]
+impl VoiceLink for SdkVoice {
+    fn channel_id(&self) -> String {
+        self.channel.clone()
+    }
+    fn say(&self, pcm: &[i16]) -> bool {
+        self.call.lock().unwrap().as_ref().is_some_and(|c| c.say(pcm))
+    }
+    fn queued(&self) -> std::time::Duration {
+        self.call.lock().unwrap().as_ref().map(|c| c.queued()).unwrap_or_default()
+    }
+    fn hush(&self) {
+        if let Some(c) = self.call.lock().unwrap().as_ref() {
+            c.hush();
+        }
+    }
+    fn ended(&self) -> bool {
+        self.call.lock().unwrap().as_ref().is_none_or(|c| c.ended())
+    }
+    fn leave(&self) {
+        if let Some(c) = self.call.lock().unwrap().take() {
+            tokio::spawn(c.leave());
+        }
+    }
+}
+
+/// The fake's call: counts what was played.
+#[derive(Default)]
+pub struct FakeVoice {
+    pub channel: String,
+    pub samples: std::sync::atomic::AtomicUsize,
+    pub left: std::sync::atomic::AtomicBool,
+}
+
+impl VoiceLink for FakeVoice {
+    fn channel_id(&self) -> String {
+        self.channel.clone()
+    }
+    fn say(&self, pcm: &[i16]) -> bool {
+        self.samples.fetch_add(pcm.len(), std::sync::atomic::Ordering::SeqCst);
+        !self.ended()
+    }
+    fn queued(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+    fn hush(&self) {}
+    fn ended(&self) -> bool {
+        self.left.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn leave(&self) {
+        self.left.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -341,6 +422,15 @@ impl Vector for Sdk {
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
         Some(self.bot.clone())
     }
+    #[cfg(feature = "voice")]
+    fn voice_members(&self, channel_id: &str) -> Vec<String> {
+        self.bot.channel(channel_id).voice_members().into_iter().map(|m| m.npub).collect()
+    }
+    #[cfg(feature = "voice")]
+    async fn join_voice(&self, channel_id: &str) -> anyhow::Result<Arc<dyn VoiceLink>> {
+        let call = self.bot.channel(channel_id).join_voice().await.map_err(err)?;
+        Ok(Arc::new(SdkVoice { channel: channel_id.into(), call: Mutex::new(Some(call)) }))
+    }
     async fn download(&self, file: &File, author: &str) -> anyhow::Result<Vec<u8>> {
         match &file.sdk {
             Some(a) => self.bot.download_attachment_from(a, Some(author)).await.map_err(err),
@@ -391,6 +481,10 @@ pub struct FakeState {
     pub fail_dm: HashSet<String>,
     /// What `history` returns, per chat: (id, author).
     pub history: HashMap<String, Vec<(String, String)>>,
+    /// who is in each voice channel
+    pub voice: HashMap<String, Vec<String>>,
+    /// the calls the bot joined
+    pub calls: Vec<Arc<FakeVoice>>,
     next: u64,
 }
 
@@ -640,5 +734,17 @@ impl Vector for Fake {
     }
     async fn download(&self, file: &File, _author: &str) -> anyhow::Result<Vec<u8>> {
         file.data.clone().ok_or_else(|| anyhow::anyhow!("no data"))
+    }
+    fn voice_members(&self, channel_id: &str) -> Vec<String> {
+        self.with(|s| s.voice.get(channel_id).cloned().unwrap_or_default())
+    }
+    async fn join_voice(&self, channel_id: &str) -> anyhow::Result<Arc<dyn VoiceLink>> {
+        let v = Arc::new(FakeVoice { channel: channel_id.into(), ..Default::default() });
+        let me = self.me.clone();
+        self.with(|s| {
+            s.calls.push(v.clone());
+            s.voice.entry(channel_id.into()).or_default().push(me);
+        });
+        Ok(v)
     }
 }

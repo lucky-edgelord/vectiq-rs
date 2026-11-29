@@ -15,6 +15,7 @@ pub mod leveling;
 pub mod limits;
 pub mod linksafety;
 pub mod moderation;
+pub mod music;
 pub mod notifications;
 pub mod onboarding;
 pub mod restorepoints;
@@ -52,5 +53,6 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         restorepoints::module(),
         webhooks::module(),
         games::module(),
+        music::module(),
     ]
 }
