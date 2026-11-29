@@ -22,30 +22,15 @@ pub struct Happening {
     pub text: String,
 }
 
-pub struct Bot {
-    pub vector: Arc<dyn Vector>,
-    pub events: tokio::sync::broadcast::Sender<Happening>,
-    config: RwLock<Config>,
-    pub db: Db,
-    pub stores: Stores,
-    /// Every module this bot knows, on or off. [`Bot::active`] are the ones switched on.
+/// The modules a bot knows and what they bring: commands and global checks.
+pub struct Registry {
     pub modules: Vec<Arc<dyn Module>>,
     pub commands: Vec<Arc<Command>>,
     checks: Vec<(&'static str, GlobalCheck)>,
-    /// Modules whose `start` has run, and whether the bot has been ready (for modules switched on later).
-    begun: std::sync::Mutex<(std::collections::HashSet<&'static str>, bool)>,
-    /// Woken whenever the config changes (modules may have been switched on).
-    pub changed: tokio::sync::Notify,
-    pub started: Instant,
-    state: std::sync::Mutex<std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>>,
-    /// Event handlers and background work still running (see [`Bot::idle`]).
-    busy: Arc<tokio::sync::watch::Sender<usize>>,
 }
 
-impl Bot {
-    /// Build a bot with the given modules. Which of them run is decided by `modules:` in config, live: switching
-    /// one on or off takes effect straight away (core ones, with an empty id, always run).
-    pub fn new(vector: Arc<dyn Vector>, config: Config, db: Db, modules: Vec<Arc<dyn Module>>) -> Arc<Bot> {
+impl Registry {
+    fn build(modules: Vec<Arc<dyn Module>>) -> Registry {
         let mut commands: Vec<Arc<Command>> = Vec::new();
         let mut checks = Vec::new();
         for m in &modules {
@@ -76,15 +61,41 @@ impl Bot {
                 checks.push((m.id(), chk));
             }
         }
+        Registry { modules, commands, checks }
+    }
+}
+
+pub struct Bot {
+    pub vector: Arc<dyn Vector>,
+    pub events: tokio::sync::broadcast::Sender<Happening>,
+    config: RwLock<Config>,
+    pub db: Db,
+    pub stores: Stores,
+    /// Every module this bot knows, on or off, with their commands. Swapped whole when a module is added
+    /// or dropped at runtime (a JSON module from the marketplace).
+    registry: RwLock<Arc<Registry>>,
+    /// Modules whose `start` has run, and whether the bot has been ready (for modules switched on later).
+    begun: std::sync::Mutex<(std::collections::HashSet<&'static str>, bool)>,
+    /// Woken whenever the config changes (modules may have been switched on).
+    pub changed: tokio::sync::Notify,
+    pub started: Instant,
+    state: std::sync::Mutex<std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>>,
+    /// Event handlers and background work still running (see [`Bot::idle`]).
+    busy: Arc<tokio::sync::watch::Sender<usize>>,
+}
+
+impl Bot {
+    /// Build a bot with the given modules. Which of them run is decided by `modules:` in config, live: switching
+    /// one on or off takes effect straight away (core ones, with an empty id, always run).
+    pub fn new(vector: Arc<dyn Vector>, config: Config, db: Db, modules: Vec<Arc<dyn Module>>) -> Arc<Bot> {
+        let registry = RwLock::new(Arc::new(Registry::build(modules)));
         Arc::new(Bot {
             vector,
             events: tokio::sync::broadcast::channel(256).0,
             config: RwLock::new(config),
             stores: Stores::new(db.clone()),
             db,
-            modules,
-            commands,
-            checks,
+            registry,
             begun: Default::default(),
             changed: tokio::sync::Notify::new(),
             started: Instant::now(),
@@ -229,8 +240,39 @@ impl Bot {
         v.is_owner(gid, npub) || v.is_admin(gid, npub) || v.can(gid, npub, perm::MANAGE_MESSAGES)
     }
 
-    pub fn module(&self, id: &str) -> Option<&Arc<dyn Module>> {
-        self.modules.iter().find(|m| m.id() == id)
+    fn registry(&self) -> Arc<Registry> {
+        self.registry.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Every module this bot knows, on or off.
+    pub fn modules(&self) -> Vec<Arc<dyn Module>> {
+        self.registry().modules.clone()
+    }
+
+    /// Every top-level command, from every module, on or off.
+    pub fn commands(&self) -> Vec<Arc<Command>> {
+        self.registry().commands.clone()
+    }
+
+    pub fn module(&self, id: &str) -> Option<Arc<dyn Module>> {
+        self.registry().modules.iter().find(|m| m.id() == id).cloned()
+    }
+
+    /// Add a module while running (or replace the one with its id). It starts if it's switched on.
+    pub fn add_module(&self, m: Arc<dyn Module>) {
+        let id = m.id();
+        let mut all: Vec<Arc<dyn Module>> = self.modules().into_iter().filter(|x| x.id() != id).collect();
+        all.push(m);
+        *self.registry.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(Registry::build(all));
+        self.begun.lock().unwrap().0.remove(id);
+        self.changed.notify_one();
+    }
+
+    /// Forget a module while running (an uninstalled JSON module).
+    pub fn drop_module(&self, id: &str) {
+        let all: Vec<Arc<dyn Module>> = self.modules().into_iter().filter(|x| x.id() != id).collect();
+        *self.registry.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(Registry::build(all));
+        self.begun.lock().unwrap().0.remove(id);
     }
 
     /// Is the module with this id running (core ones always are)?
@@ -241,7 +283,7 @@ impl Bot {
     /// The modules switched on now, in order.
     pub fn active(&self) -> Vec<Arc<dyn Module>> {
         let c = self.config();
-        self.modules.iter().filter(|m| m.id().is_empty() || c.enabled(m.id())).cloned().collect()
+        self.registry().modules.iter().filter(|m| m.id().is_empty() || c.enabled(m.id())).cloned().collect()
     }
 
     /// Run `start` for modules switched on that haven't started yet, and tell them the bot is ready if it is.
@@ -273,7 +315,11 @@ impl Bot {
 
     pub fn find(&self, word: &str) -> Option<Arc<Command>> {
         let c = self.config();
-        self.commands.iter().find(|x| x.matches(word) && (x.module_id.is_empty() || c.enabled(x.module_id))).cloned()
+        self.registry()
+            .commands
+            .iter()
+            .find(|x| x.matches(word) && (x.module_id.is_empty() || c.enabled(x.module_id)))
+            .cloned()
     }
 
     /// Every command and subcommand, by qualified name.
@@ -286,7 +332,7 @@ impl Bot {
         }
         let mut out = vec![];
         let cfg = self.config();
-        for c in self.commands.iter().filter(|c| c.module_id.is_empty() || cfg.enabled(c.module_id)) {
+        for c in self.registry().commands.iter().filter(|c| c.module_id.is_empty() || cfg.enabled(c.module_id)) {
             go(c, &mut out);
         }
         out
@@ -391,7 +437,7 @@ impl Bot {
             }
         }
         let checks: Vec<GlobalCheck> =
-            self.checks.iter().filter(|(id, _)| self.on(id)).map(|(_, g)| g.clone()).collect();
+            self.registry().checks.iter().filter(|(id, _)| self.on(id)).map(|(_, g)| g.clone()).collect();
         for g in &checks {
             g(ctx.clone(), cmd.clone()).await?;
         }
@@ -442,9 +488,9 @@ impl Bot {
             return Ok(e);
         }
         let mut e = Embed::new("Help");
+        let commands = self.commands();
         for m in &self.active() {
-            let lines: Vec<String> = self
-                .commands
+            let lines: Vec<String> = commands
                 .iter()
                 .filter(|c| c.module == m.title() && !c.hidden)
                 .map(|c| {

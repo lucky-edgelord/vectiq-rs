@@ -7,6 +7,7 @@
 //! `code` part runs Python there; here, the marketplace's code modules are built in instead.
 
 pub mod fmt;
+pub mod market;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,6 +28,25 @@ pub const FOLDER: &str = "json-modules";
 /// What the dashboard and MCP list about each loaded JSON module: name, label, help, group, slot, and the
 /// module's settings as Settings-page fields.
 static LOADED: RwLock<Vec<Value>> = RwLock::new(Vec::new());
+
+/// Note a module loaded at runtime (or replace its entry).
+pub fn remember(mid: &str, meta: Value) {
+    let mut all = LOADED.write().unwrap();
+    all.retain(|m| m["name"] != mid);
+    all.push(meta);
+}
+
+/// Forget a removed module.
+pub fn forget(mid: &str) {
+    LOADED.write().unwrap().retain(|m| m["name"] != mid);
+}
+
+/// What the dashboard lists about a JSON module.
+pub fn meta_of(module: &Value, skipped: &[String]) -> Value {
+    json!({"name": module["id"], "label": module["name"], "help": module.get("summary").cloned().unwrap_or(json!("")),
+           "group": module["group"], "slot": module.get("provides").cloned().unwrap_or(module["id"].clone()), "json": true,
+           "fields": fields(module), "skipped": skipped})
+}
 
 pub fn loaded() -> Vec<Value> {
     LOADED.read().unwrap().clone()
@@ -559,9 +579,7 @@ pub fn load(data_dir: &Path, builtin_ids: &[&str], taken: &[String]) -> Vec<Arc<
         for s in &dm.skipped {
             tracing::warn!("{id}: {s}");
         }
-        meta.push(json!({"name": id, "label": module["name"], "help": module.get("summary").cloned().unwrap_or(json!("")),
-                         "group": module["group"], "slot": module.get("provides").cloned().unwrap_or(json!(id)), "json": true,
-                         "fields": fields(&module), "skipped": dm.skipped}));
+        meta.push(meta_of(&module, &dm.skipped));
         out.push(Arc::new(Runner(dm)));
     }
     *LOADED.write().unwrap() = meta;

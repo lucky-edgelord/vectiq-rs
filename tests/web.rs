@@ -261,3 +261,160 @@ async fn settings_save_reset_import_and_restore_points() {
     let (st, _, _) = call(&w, "PUT", "/api/settings", Some(&mtok), Some(json!({"changes": {"prefix": "?"}}))).await;
     assert_eq!(st, 403);
 }
+
+/// A stand-in marketplace: magic_8ball (no code), kitsune (built in here), other_code (Python), bad_sum.
+fn fake_marketplace() {
+    use vectiq::jsonmods::{fmt, market};
+    let eight = std::fs::read("tests/data/magic_8ball.module.json").unwrap();
+    let other = br#"{"format":"vectiq-module","version":1,"id":"other_code","name":"Other","release":"1.0.0","code":{"entry":"__init__","files":{"__init__.py":"x=1"}}}"#.to_vec();
+    let entry = |id: &str, name: &str, kind: &str, sha: String| {
+        json!({"id": id, "name": name, "summary": format!("{name}!"), "group": "Fun", "release": "1.0.0", "kind": kind,
+               "file": format!("{id}.module.json"), "sha256": sha, "icon": "media/x/icon.png",
+               "images": [{"src": "media/x/a.webp", "caption": "A"}, {"src": "https://evil.example/b.png"}]})
+    };
+    let catalog = json!({"format": "vectiq-catalog", "modules": [
+        entry("magic_8ball", "8-ball, coins and dice", "data", fmt::digest(&eight)),
+        entry("kitsune", "Kitsune", "code", "a".repeat(64)),
+        entry("other_code", "Other", "code", fmt::digest(&other)),
+        entry("bad_sum", "Bad sum", "data", "b".repeat(64)),
+        json!({"id": "Not An Id", "file": "x.module.json", "sha256": "c".repeat(64)}),
+    ]})
+    .to_string()
+    .into_bytes();
+    market::set_getter(std::sync::Arc::new(move |url: String, _limit: usize| {
+        let (eight, other, catalog) = (eight.clone(), other.clone(), catalog.clone());
+        Box::pin(async move {
+            assert!(
+                url.starts_with("https://raw.githubusercontent.com/lucky-edgelord/aio-marketplace/main/modules/"),
+                "{url}"
+            );
+            Ok(match url.rsplit('/').next().unwrap() {
+                "catalog.json" => catalog,
+                "magic_8ball.module.json" => eight,
+                "other_code.module.json" => other,
+                "bad_sum.module.json" => b"{}".to_vec(),
+                _ => anyhow::bail!("not found"),
+            })
+        })
+    }));
+}
+
+#[tokio::test]
+async fn marketplace_installs_json_modules_and_switches_built_ins_on() {
+    fake_marketplace();
+    let (bot, fake, w, tok) = signed_in("").await;
+    let t = Some(tok.as_str());
+    let (st, lib, _) = call(&w, "GET", "/api/library", t, None).await;
+    assert_eq!(st, 200, "{lib}");
+    assert!(
+        lib["template"].as_str().unwrap().contains("\"hello_world\"")
+            && lib["prompt"].as_str().unwrap().starts_with("Write a Vectiq module")
+    );
+    assert_eq!(lib["installed"], json!([]));
+    // browsing: the built-in one has nothing to download, Python can't be installed, pictures stay in the marketplace
+    let (_, d, _) = call(&w, "GET", "/api/library/browse", t, None).await;
+    let ids: Vec<&str> = d["modules"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["magic_8ball", "kitsune", "other_code", "bad_sum"]);
+    let m = |id: &str| d["modules"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap().clone();
+    assert_eq!((m("kitsune")["kind"].clone(), m("kitsune")["blocked"].clone()), (json!("data"), json!(false)));
+    assert_eq!(m("other_code")["blocked"], json!(true));
+    assert_eq!(m("magic_8ball")["images"], json!([{"src": "media/x/a.webp", "caption": "A"}]));
+    assert!(d["media"].as_str().unwrap().ends_with("/aio-marketplace/main/modules/"));
+    let (_, p, _) = call(&w, "POST", "/api/library/preview", t, Some(json!({"id": "kitsune"}))).await;
+    assert!(p["ok"] == true && p["module"]["commands"].as_array().unwrap().contains(&json!("kitsune")), "{p}");
+    let (_, p, _) = call(&w, "POST", "/api/library/preview", t, Some(json!({"id": "magic_8ball"}))).await;
+    assert_eq!(
+        (p["ok"].clone(), p["module"]["kind"].clone(), p["blocked"].clone()),
+        (json!(true), json!("data"), json!(""))
+    );
+    let (st, p, _) = call(&w, "POST", "/api/library/preview", t, Some(json!({"id": "bad_sum"}))).await;
+    assert!(st == 400 && p["detail"].as_str().unwrap().contains("doesn't match the catalog's checksum"), "{p}");
+    let (st, p, _) = call(&w, "POST", "/api/library/install", t, Some(json!({"id": "other_code"}))).await;
+    assert!(st == 400 && p["detail"].as_str().unwrap().contains("runs Python"), "{p}");
+    // a module without code: installed, switched on and answering straight away
+    let (st, r, _) = call(&w, "POST", "/api/library/install", t, Some(json!({"id": "magic_8ball"}))).await;
+    assert_eq!(
+        (st, r["message"].as_str().unwrap()),
+        (200, "Installed 8-ball, coins and dice 1.0.0 and switched it on."),
+        "{r}"
+    );
+    assert!(bot.config().enabled("magic_8ball"));
+    bot.dispatch(vectiq::testing::say(MEMBER, "!coin")).await;
+    assert!(["Heads", "Tails"].iter().any(|x| fake.last().contains(x)), "{}", fake.last());
+    // a built-in one: switched on
+    let (_, r, _) = call(&w, "POST", "/api/library/install", t, Some(json!({"id": "kitsune"}))).await;
+    assert_eq!(r["message"], "Installed Kitsune 1.0.0 and switched it on. It's built into this version of Vectiq.");
+    assert!(bot.config().enabled("kitsune"));
+    let (_, lib, _) = call(&w, "GET", "/api/library", t, None).await;
+    let got: Vec<(String, bool, String)> = lib["installed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["id"].as_str().unwrap().into(), m["on"].as_bool().unwrap(), m["source"].as_str().unwrap().into()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("magic_8ball".into(), true, "marketplace lucky-edgelord/aio-marketplace".into()),
+            ("kitsune".into(), true, "built in".into())
+        ]
+    );
+    let (_, d, _) = call(&w, "GET", "/api/library/browse", t, None).await;
+    let k = d["modules"].as_array().unwrap().iter().find(|m| m["id"] == "kitsune").unwrap().clone();
+    let e = d["modules"].as_array().unwrap().iter().find(|m| m["id"] == "magic_8ball").unwrap().clone();
+    assert_eq!(
+        (k["installed_release"].clone(), e["installed_release"].clone(), e["update"].clone()),
+        (json!("1.0.0"), json!("1.0.0"), json!(false))
+    );
+    // a file of your own: checked as you type, installed, exported with your settings, removed
+    let mine = json!({"format": "vectiq-module", "id": "greeter", "name": "Greeter", "settings": [{"key": "hi", "label": "Hi", "type": "text", "default": "Hello!"}],
+                      "commands": [{"name": "greet", "reply": "{settings.hi}"}]});
+    let (_, c, _) = call(&w, "POST", "/api/library/check", t, Some(json!({"text": mine.to_string()}))).await;
+    assert_eq!(
+        (c["ok"].clone(), c["module"]["commands"].clone(), c["installed_release"].clone()),
+        (json!(true), json!(["greet"]), json!(""))
+    );
+    let (_, c, _) = call(
+        &w,
+        "POST",
+        "/api/library/check",
+        t,
+        Some(json!({"text": "{\"format\": \"vectiq-module\", \"name\": \"Kitsune\", \"id\": \"kitsune\"}"})),
+    )
+    .await;
+    assert!(c["ok"] == false && c["errors"][0].as_str().unwrap().contains("built-in module"), "{c}");
+    let (st, r, _) = call(
+        &w,
+        "POST",
+        "/api/library/install",
+        t,
+        Some(json!({"text": mine.to_string(), "filename": "greeter.module.json"})),
+    )
+    .await;
+    assert_eq!((st, r["message"].as_str().unwrap()), (200, "Installed Greeter 1.0.0 and switched it on."));
+    bot.dispatch(vectiq::testing::say(MEMBER, "!greet")).await;
+    assert_eq!(fake.last(), "Hello!");
+    let (st, _, _) = call(&w, "PUT", "/api/settings", t, Some(json!({"changes": {"greeter.hi": "Howdy!"}}))).await;
+    assert_eq!(st, 200);
+    let (st, x, _) = call(&w, "GET", "/api/library/export/greeter?settings=true", t, None).await;
+    assert_eq!((st, x["settings"][0]["default"].clone()), (200, json!("Howdy!")), "{x}");
+    let (st, x, _) = call(&w, "GET", "/api/library/export/kitsune", t, None).await;
+    assert_eq!(
+        (st, x["detail"].as_str().unwrap()),
+        (400, "Kitsune is built into Vectiq, so there's nothing to export.")
+    );
+    let (st, r, _) = call(&w, "DELETE", "/api/library/greeter", t, None).await;
+    assert_eq!(
+        (st, r["message"].as_str().unwrap()),
+        (200, "Removed Greeter. Its settings are kept in case you add it again.")
+    );
+    assert!(bot.module("greeter").is_none() && bot.config().get("modules.greeter").is_none());
+    fake.clear();
+    bot.dispatch(vectiq::testing::say(MEMBER, "!greet")).await;
+    assert!(fake.texts().is_empty(), "{:?}", fake.texts());
+    let (_, r, _) = call(&w, "DELETE", "/api/library/kitsune", t, None).await;
+    assert_eq!(r["message"], "Removed Kitsune. Its settings are kept in case you add it again.");
+    assert!(!bot.config().enabled("kitsune"));
+    let (st, _, _) = call(&w, "DELETE", "/api/library/nothing_here", t, None).await;
+    assert_eq!(st, 400);
+}
