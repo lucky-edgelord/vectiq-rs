@@ -557,6 +557,12 @@ pub fn load(data_dir: &Path, builtin_ids: &[&str], taken: &[String]) -> Vec<Arc<
     let mut taken = taken.to_vec();
     for path in files {
         let Ok(raw) = std::fs::read(&path) else { continue };
+        // a module Python installed that is built into this version (its file carries Python): nothing to load
+        let named = serde_json::from_slice::<Value>(&raw).ok().and_then(|v| v["id"].as_str().map(String::from));
+        if let Some(id) = named.filter(|i| builtin_ids.contains(&i.as_str())) {
+            tracing::info!("{id}: built into this version, so {} isn't needed", path.display());
+            continue;
+        }
         let checked = fmt::validate(&raw, builtin_ids);
         let Some(module) = checked.module else {
             tracing::warn!("{}: can't use this module: {}", path.display(), checked.errors.join("; "));
@@ -582,7 +588,10 @@ pub fn load(data_dir: &Path, builtin_ids: &[&str], taken: &[String]) -> Vec<Arc<
         meta.push(meta_of(&module, &dm.skipped));
         out.push(Arc::new(Runner(dm)));
     }
-    *LOADED.write().unwrap() = meta;
+    for m in meta {
+        let id = m["name"].as_str().unwrap_or("").to_string();
+        remember(&id, m);
+    }
     out
 }
 

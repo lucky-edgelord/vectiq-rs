@@ -303,9 +303,24 @@ impl Library {
     }
 
     pub fn write_source(&self, mid: &str, source: &str, sha256: &str, release: &str) -> std::io::Result<()> {
+        self.write_source_with(mid, source, sha256, release, json!({}))
+    }
+
+    /// [`Library::write_source`] plus extra fields (a built-in module keeps its catalog icon).
+    pub fn write_source_with(
+        &self,
+        mid: &str,
+        source: &str,
+        sha256: &str,
+        release: &str,
+        extra: Value,
+    ) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let v = json!({"source": source, "sha256": sha256, "release": release, "installed_at": at});
+        let mut v = json!({"source": source, "sha256": sha256, "release": release, "installed_at": at});
+        for (k, x) in extra.as_object().cloned().unwrap_or_default() {
+            v[k] = x;
+        }
         std::fs::write(self.source_file(mid), serde_json::to_string_pretty(&v).unwrap_or_default() + "\n")
     }
 
@@ -403,7 +418,7 @@ pub fn installed(bot: &Bot) -> Vec<Value> {
     let res = reserved();
     let c = bot.config().clone();
     let mut out = vec![];
-    for mid in lib.ids() {
+    for mid in lib.ids().into_iter().filter(|i| !res.contains(&i.as_str())) {
         let data = lib.read(&mid, &res);
         let src = lib.source(&mid);
         let on = is_json(bot, &mid) && c.enabled(&mid);
@@ -422,7 +437,8 @@ pub fn installed(bot: &Bot) -> Vec<Value> {
     }
     for (mid, label, help) in built_in() {
         let src = lib.source(&mid);
-        let marked = src["source"] == BUILT_IN;
+        // our marker, or a Python install of it (its file and source are still there)
+        let marked = src["source"] == BUILT_IN || (lib.file(&mid).exists() && src.get("source").is_some());
         let on = c.enabled(&mid);
         if !marked && !on {
             continue;
@@ -628,7 +644,7 @@ pub async fn install_from_market(bot: &Bot, mid: &str, on: Option<bool>, by: &st
             built_in().into_iter().find(|b| b.0 == mid).map(|b| b.1).unwrap_or_else(|| mid.to_string()),
             e["release"].as_str().unwrap_or("").to_string(),
         );
-        Library::of(bot).write_source(mid, BUILT_IN, "", &release)?;
+        Library::of(bot).write_source_with(mid, BUILT_IN, "", &release, json!({"icon": e["icon"]}))?;
         let message = if on == Some(false) {
             format!("Installed {name} {release}. It's off: switch it on when you're ready.")
         } else {
@@ -648,7 +664,7 @@ pub async fn remove(bot: &Bot, mid: &str, by: &str) -> anyhow::Result<String> {
         if bot.config().enabled(mid) {
             switch(bot, mid, false, by).await?;
         }
-        let _ = std::fs::remove_file(lib.dir.join(format!("{mid}.source.json")));
+        lib.remove(mid); // our marker, and Python's copy of the module if it installed one
         return Ok(format!("Removed {label}. Its settings are kept in case you add it again."));
     }
     if !lib.file(mid).exists() {

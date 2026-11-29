@@ -418,3 +418,35 @@ async fn marketplace_installs_json_modules_and_switches_built_ins_on() {
     let (st, _, _) = call(&w, "DELETE", "/api/library/nothing_here", t, None).await;
     assert_eq!(st, 400);
 }
+
+#[tokio::test]
+async fn modules_python_installed_are_the_built_in_ones_here() {
+    let (bot, _fake, w, tok) = signed_in("modules: {fable: true}").await;
+    let dir = bot.config().data_dir.join("json-modules");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("fable.module.json"), r#"{"format":"vectiq-module","id":"fable","name":"Fable","release":"1.1.0","code":{"entry":"cog","files":{"cog.py":""}}}"#).unwrap();
+    std::fs::write(
+        dir.join("fable.source.json"),
+        r#"{"source":"marketplace lucky-edgelord/aio-marketplace","sha256":"","release":"1.1.0","installed_at":1}"#,
+    )
+    .unwrap();
+    // the loader skips it quietly; the Installed list shows the built-in one, once
+    assert!(vectiq::jsonmods::load_beside(&bot.config().data_dir, &modules::all()).is_empty());
+    let (_, lib, _) = call(&w, "GET", "/api/library", Some(&tok), None).await;
+    let fable: Vec<_> = lib["installed"].as_array().unwrap().iter().filter(|m| m["id"] == "fable").collect();
+    assert_eq!(fable.len(), 1, "{lib}");
+    assert!(fable[0]["problem"] == "" && fable[0]["on"] == true && fable[0]["release"] == "1.1.0", "{}", fable[0]);
+    // removing it switches it off and clears Python's copy
+    let (st, r, _) = call(&w, "DELETE", "/api/library/fable", Some(&tok), None).await;
+    assert_eq!(
+        (st, r["message"].as_str().unwrap()),
+        (200, "Removed Fable. Its settings are kept in case you add it again.")
+    );
+    assert!(
+        !bot.config().enabled("fable")
+            && !dir.join("fable.module.json").exists()
+            && !dir.join("fable.source.json").exists()
+    );
+    let (_, lib, _) = call(&w, "GET", "/api/library", Some(&tok), None).await;
+    assert_eq!(lib["installed"], json!([]));
+}
