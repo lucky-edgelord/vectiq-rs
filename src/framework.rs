@@ -299,6 +299,14 @@ impl Ctx {
         self.args.get(i)
     }
     /// A required argument: a usage error naming it when missing.
+    /// The words from `i` on, or a usage error naming `name` when there are none.
+    pub fn need_rest(&self, i: usize, name: &str) -> Result<String, CmdError> {
+        let r = self.rest(i);
+        if r.is_empty() {
+            return Err(usage(format!("{name} is a required argument that is missing.")));
+        }
+        Ok(r)
+    }
     pub fn need(&self, i: usize, name: &str) -> Result<String, CmdError> {
         self.args
             .get(i)
@@ -333,14 +341,7 @@ impl Ctx {
     }
     /// An embed with a picture in it: the body, the picture, then the footer (how the Python SDK sends one).
     pub async fn embed_with_file(&self, e: &Embed, bytes: Vec<u8>, filename: &str) -> anyhow::Result<()> {
-        let v = &self.bot.vector;
-        v.send(&self.msg.chat_id, &e.body_markdown()).await?;
-        v.send_bytes(&self.msg.chat_id, bytes, filename, "").await?;
-        let foot = e.footer_markdown();
-        if !foot.is_empty() {
-            v.send(&self.msg.chat_id, &foot).await?;
-        }
-        Ok(())
+        card_with_file(self.bot.vector.as_ref(), &self.msg.chat_id, e, bytes, filename).await.map(|_| ())
     }
 
     pub async fn react(&self, emoji: &str) -> anyhow::Result<()> {
@@ -447,6 +448,28 @@ pub enum Event {
         message_id: String,
         by: Option<String>,
     },
+}
+
+/// A card with a picture in it: the card's top, the picture, then its footer (how Vector shows an embed's image).
+/// Returns the ids of the messages it took, in order.
+pub async fn card_with_file(
+    v: &dyn crate::vector::Vector,
+    chat: &str,
+    e: &Embed,
+    bytes: Vec<u8>,
+    filename: &str,
+) -> anyhow::Result<Vec<String>> {
+    let mut ids = vec![];
+    let body = e.body_markdown();
+    if !body.trim().is_empty() {
+        ids.push(v.send(chat, &body).await?);
+    }
+    ids.push(v.send_bytes(chat, bytes, filename, "").await?);
+    let foot = e.footer_markdown();
+    if !foot.is_empty() {
+        ids.push(v.send(chat, &foot).await?);
+    }
+    Ok(ids)
 }
 
 /// A feature of the bot: its commands, and what it does when things happen.

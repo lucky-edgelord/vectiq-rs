@@ -40,6 +40,7 @@ pub fn convert(sdk: &VectorBot, ev: BotEvent) -> Option<Event> {
                         data: None,
                     })
                     .collect(),
+                reply_to: Some(m.message.replied_to.clone()).filter(|r| !r.is_empty()),
             })
         }
         BotEvent::Reaction { chat_id, message, reaction, .. } => Event::Reaction {
