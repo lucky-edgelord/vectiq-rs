@@ -15,6 +15,7 @@ pub mod imageguard;
 pub mod leveling;
 pub mod limits;
 pub mod linksafety;
+pub mod mcp;
 pub mod moderation;
 pub mod music;
 pub mod notifications;
@@ -55,6 +56,7 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         updates::module(),
         restorepoints::module(),
         webhooks::module(),
+        mcp::module(),
         games::module(),
         music::module(),
         sentire::module(),

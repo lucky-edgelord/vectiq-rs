@@ -159,6 +159,17 @@ impl Store {
     }
 }
 
+impl Store {
+    pub fn rename(&self, id: &str, name: &str) {
+        let name: String = name.chars().take(80).collect();
+        let _ = self.db.lock().unwrap().execute("UPDATE webhooks SET name=? WHERE id=?", params![name, id]);
+    }
+
+    pub fn drop_message(&self, message_id: &str) {
+        let _ = self.db.lock().unwrap().execute("DELETE FROM messages WHERE message_id=?", [message_id]);
+    }
+}
+
 pub fn url(base: &str, id: &str, token: &str) -> String {
     format!("{}/api/webhooks/{id}/{token}", base.trim_end_matches('/'))
 }
