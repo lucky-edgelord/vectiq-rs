@@ -1190,3 +1190,13 @@ mod vectoria_bot {
             .any(|s| matches!(s, Sent::React { message, emoji, .. } if *message == msg.id && emoji == "💻")));
     }
 }
+
+#[test]
+fn every_built_in_market_module_has_its_settings_entry() {
+    let mut a: Vec<String> = modules::market::all().iter().map(|m| m.id().to_string()).collect();
+    let mut b: Vec<String> = modules::market::meta().iter().map(|m| m["name"].as_str().unwrap().to_string()).collect();
+    a.sort();
+    b.sort();
+    assert_eq!(a, b);
+    assert_eq!(a.len(), 8);
+}
