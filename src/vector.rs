@@ -583,9 +583,9 @@ impl Vector for Sdk {
     }
     async fn my_profile(&self) -> Option<(String, String)> {
         let me = self.bot.npub().to_string();
-        let p = match self.bot.fetch_profile(&me).await {
+        let p = match self.bot.cached_profile(&me).await.filter(|p| !p.name.is_empty() || !p.about.is_empty()) {
             Some(p) => p,
-            None => self.bot.cached_profile(&me).await?,
+            None => self.bot.fetch_profile(&me).await?,
         };
         Some((if p.name.is_empty() { p.display_name } else { p.name }, p.about))
     }

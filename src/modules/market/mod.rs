@@ -7,6 +7,7 @@ pub mod kitsune;
 pub mod piston;
 pub mod quantum;
 pub mod reactions;
+pub mod vectoria;
 pub mod visualnovel;
 
 use serde_json::{json, Map, Value};
@@ -81,6 +82,7 @@ pub fn all() -> Vec<std::sync::Arc<dyn crate::framework::Module>> {
         piston::module(),
         quantum::module(),
         reactions::module(),
+        vectoria::module(),
         visualnovel::module(),
     ]
 }

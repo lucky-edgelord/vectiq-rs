@@ -157,12 +157,18 @@ fn peak(rms: &[f32]) -> f32 {
 /// The default lip-sync: open where the voice is loud relative to its own peaks, held for at least two frames,
 /// closing for one frame in every seven of a long loud run so it reads as speech.
 pub fn mouth_track(y: &[f32], fps: u32) -> Vec<bool> {
-    let (hold, flap_every, sensitivity, floor) = (2, 7, 0.35f32, 0.003f32);
     let rms = frame_rms(y, fps);
-    let limit = floor.max(peak(&rms) * sensitivity);
+    let p = peak(&rms);
+    mouth_from(&rms, p)
+}
+
+/// The mouth track from per-frame loudness and the clip's peak.
+pub fn mouth_from(rms: &[f32], peak: f32) -> Vec<bool> {
+    let (hold, flap_every, sensitivity, floor) = (2, 7, 0.35f32, 0.003f32);
+    let limit = floor.max(peak * sensitivity);
     let mut out: Vec<bool> = vec![];
     let mut run = 0;
-    for v in rms {
+    for &v in rms {
         let mut want = v > limit;
         if let Some(&last) = out.last() {
             if want != last && run < hold {
@@ -271,7 +277,7 @@ pub fn escape_filter_path(p: &str) -> String {
     p.replace('\\', "\\\\").replace(':', "\\:").replace('\'', "\\'")
 }
 
-fn run(cmd: &mut Command) -> anyhow::Result<Vec<u8>> {
+pub fn run(cmd: &mut Command) -> anyhow::Result<Vec<u8>> {
     let name = cmd.get_program().to_string_lossy().into_owned();
     let out = cmd.output().map_err(|_| anyhow::anyhow!("{name} is not installed"))?;
     if !out.status.success() {
@@ -281,7 +287,7 @@ fn run(cmd: &mut Command) -> anyhow::Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-fn tail(s: &str, n: usize) -> String {
+pub fn tail(s: &str, n: usize) -> String {
     let c: Vec<char> = s.chars().collect();
     c[c.len().saturating_sub(n)..].iter().collect()
 }

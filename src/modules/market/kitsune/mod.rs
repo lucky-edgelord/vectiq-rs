@@ -249,33 +249,39 @@ fn parse_mood(v: &str, default: &'static str) -> &'static str {
 
 /// Sentences: every line break ends one, and so does `.`, `!`, `?` or `…` before a space.
 pub fn sentences(text: &str) -> Vec<String> {
+    text.trim().split('\n').flat_map(punct_split).filter(|s| !s.is_empty()).collect()
+}
+
+/// One line split after `.`, `!`, `?` or `…` followed by spaces (the pieces trimmed).
+pub fn punct_split(line: &str) -> Vec<String> {
     let mut out = vec![];
-    for line in text.trim().split('\n').map(str::trim).filter(|l| !l.is_empty()) {
-        let mut cur = String::new();
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
-            cur.push(c);
-            if matches!(c, '.' | '!' | '?' | '…') && chars.peek().is_some_and(|n| n.is_whitespace()) {
-                while chars.peek().is_some_and(|n| n.is_whitespace()) {
-                    chars.next();
-                }
-                out.push(cur.trim().to_string());
-                cur.clear();
+    let mut cur = String::new();
+    let mut chars = line.trim().chars().peekable();
+    while let Some(c) = chars.next() {
+        cur.push(c);
+        if matches!(c, '.' | '!' | '?' | '…') && chars.peek().is_some_and(|n| n.is_whitespace()) {
+            while chars.peek().is_some_and(|n| n.is_whitespace()) {
+                chars.next();
             }
-        }
-        if !cur.trim().is_empty() {
             out.push(cur.trim().to_string());
+            cur.clear();
         }
     }
-    out.retain(|s| !s.is_empty());
+    if !cur.trim().is_empty() {
+        out.push(cur.trim().to_string());
+    }
     out
 }
 
 /// A reply as spoken lines: sentences, long ones broken at a comma or space before 80 characters.
 pub fn split_lines(text: &str) -> Vec<String> {
-    let max = 80;
+    break_lines(sentences(text), 80)
+}
+
+/// Sentences as spoken lines: long ones broken at a comma or space before `max` characters.
+pub fn break_lines(sentences: Vec<String>, max: usize) -> Vec<String> {
     let mut lines = vec![];
-    for sentence in sentences(text) {
+    for sentence in sentences {
         let mut sentence: Vec<char> = sentence.chars().collect();
         while sentence.len() > max {
             let head: String = sentence[..max].iter().collect();
@@ -550,8 +556,8 @@ pub async fn think(
         reply
     };
     if !reply.is_empty() && st.context(user).exchanges() >= compact_after(bot) {
-        let (bot, user, name) = (bot.clone(), user.to_string(), name.to_string());
-        tokio::spawn(async move { compact(&bot, &user, &name).await });
+        let (b2, user, name) = (bot.clone(), user.to_string(), name.to_string());
+        bot.spawn(async move { compact(&b2, &user, &name).await });
     }
     Ok(reply)
 }
