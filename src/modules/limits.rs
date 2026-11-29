@@ -71,7 +71,7 @@ pub fn targets(bot: &Bot) -> (Vec<String>, Vec<String>) {
         .collect();
     cmds.sort();
     cmds.dedup();
-    let mut mods: Vec<String> = bot.modules.iter().map(|m| m.title().to_string()).filter(|t| t != "Limits").collect();
+    let mut mods: Vec<String> = bot.active().iter().map(|m| m.title().to_string()).filter(|t| t != "Limits").collect();
     mods.sort();
     (cmds, mods)
 }

@@ -13,6 +13,7 @@ pub mod framework;
 pub mod games;
 pub mod ics;
 pub mod imagecheck;
+pub mod jsonmods;
 pub mod manage;
 pub mod mcp;
 pub mod modules;

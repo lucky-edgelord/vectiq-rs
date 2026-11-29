@@ -28,37 +28,50 @@ pub struct Bot {
     config: RwLock<Config>,
     pub db: Db,
     pub stores: Stores,
+    /// Every module this bot knows, on or off. [`Bot::active`] are the ones switched on.
     pub modules: Vec<Arc<dyn Module>>,
     pub commands: Vec<Arc<Command>>,
-    checks: Vec<GlobalCheck>,
+    checks: Vec<(&'static str, GlobalCheck)>,
+    /// Modules whose `start` has run, and whether the bot has been ready (for modules switched on later).
+    begun: std::sync::Mutex<(std::collections::HashSet<&'static str>, bool)>,
+    /// Woken whenever the config changes (modules may have been switched on).
+    pub changed: tokio::sync::Notify,
     pub started: Instant,
     state: std::sync::Mutex<std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>>,
 }
 
 impl Bot {
-    /// Build a bot with the given modules (only those switched on in config, plus core ones, are used).
-    pub fn new(vector: Arc<dyn Vector>, config: Config, db: Db, all: Vec<Arc<dyn Module>>) -> Arc<Bot> {
-        let modules: Vec<Arc<dyn Module>> =
-            all.into_iter().filter(|m| m.id().is_empty() || config.enabled(m.id())).collect();
+    /// Build a bot with the given modules. Which of them run is decided by `modules:` in config, live: switching
+    /// one on or off takes effect straight away (core ones, with an empty id, always run).
+    pub fn new(vector: Arc<dyn Vector>, config: Config, db: Db, modules: Vec<Arc<dyn Module>>) -> Arc<Bot> {
         let mut commands: Vec<Arc<Command>> = Vec::new();
         let mut checks = Vec::new();
         for m in &modules {
             for c in m.commands() {
-                let c = c.finish(m.title(), None);
+                let c = c.finish_in(m.title(), m.id(), None);
                 if let Some(clash) = commands.iter().find(|o| c.names().any(|n| o.matches(n))) {
-                    tracing::warn!(
-                        "{}: command {} clashes with {} from {}; skipped",
+                    if clash.module_id == m.id() || clash.module_id.is_empty() || m.id().is_empty() {
+                        tracing::warn!(
+                            "{}: command {} clashes with {} from {}; skipped",
+                            m.title(),
+                            c.name,
+                            clash.name,
+                            clash.module
+                        );
+                        continue;
+                    }
+                    // two modules for the same job (Sentire and Sentire official): whichever is on answers
+                    tracing::debug!(
+                        "{}: command {} is also {}'s; the one switched on answers",
                         m.title(),
                         c.name,
-                        clash.name,
                         clash.module
                     );
-                    continue;
                 }
                 commands.push(Arc::new(c));
             }
             if let Some(chk) = m.global_check() {
-                checks.push(chk);
+                checks.push((m.id(), chk));
             }
         }
         Arc::new(Bot {
@@ -70,6 +83,8 @@ impl Bot {
             modules,
             commands,
             checks,
+            begun: Default::default(),
+            changed: tokio::sync::Notify::new(),
             started: Instant::now(),
             state: Default::default(),
         })
@@ -87,12 +102,15 @@ impl Bot {
     }
 
     pub fn update_config(&self, f: impl FnOnce(&mut Config)) {
-        let mut c = self.config.write().unwrap_or_else(|p| p.into_inner());
-        f(&mut c);
+        {
+            let mut c = self.config.write().unwrap_or_else(|p| p.into_inner());
+            f(&mut c);
+        }
+        self.changed.notify_one();
     }
 
     /// Load config.yaml again with the dashboard's settings over it (after a rollback or an import). True when
-    /// the set of modules changed, which only a restart applies.
+    /// the set of modules changed (modules switch on and off live).
     pub async fn reload_settings(&self) -> anyhow::Result<bool> {
         let (path, env, before) = {
             let c = self.config();
@@ -186,8 +204,47 @@ impl Bot {
         self.modules.iter().find(|m| m.id() == id)
     }
 
+    /// Is the module with this id running (core ones always are)?
+    pub fn on(&self, id: &str) -> bool {
+        id.is_empty() || self.config().enabled(id)
+    }
+
+    /// The modules switched on now, in order.
+    pub fn active(&self) -> Vec<Arc<dyn Module>> {
+        let c = self.config();
+        self.modules.iter().filter(|m| m.id().is_empty() || c.enabled(m.id())).cloned().collect()
+    }
+
+    /// Run `start` for modules switched on that haven't started yet, and tell them the bot is ready if it is.
+    pub async fn start_modules(self: &Arc<Self>) {
+        let fresh: Vec<Arc<dyn Module>> = {
+            let mut b = self.begun.lock().unwrap();
+            let fresh: Vec<_> = self.active().into_iter().filter(|m| !b.0.contains(m.id())).collect();
+            for m in &fresh {
+                b.0.insert(m.id());
+            }
+            fresh
+        };
+        let ready = self.begun.lock().unwrap().1;
+        for m in fresh {
+            if !m.id().is_empty() {
+                tracing::info!("module on: {}", m.id());
+            }
+            m.start(self).await;
+            if ready {
+                m.on_event(self, &Event::Ready).await;
+            }
+        }
+    }
+
+    /// The bot is connected: modules switched on from now on get a Ready of their own.
+    pub fn mark_ready(&self) {
+        self.begun.lock().unwrap().1 = true;
+    }
+
     pub fn find(&self, word: &str) -> Option<Arc<Command>> {
-        self.commands.iter().find(|c| c.matches(word)).cloned()
+        let c = self.config();
+        self.commands.iter().find(|x| x.matches(word) && (x.module_id.is_empty() || c.enabled(x.module_id))).cloned()
     }
 
     /// Every command and subcommand, by qualified name.
@@ -199,7 +256,8 @@ impl Bot {
             }
         }
         let mut out = vec![];
-        for c in &self.commands {
+        let cfg = self.config();
+        for c in self.commands.iter().filter(|c| c.module_id.is_empty() || cfg.enabled(c.module_id)) {
             go(c, &mut out);
         }
         out
@@ -207,7 +265,10 @@ impl Bot {
 
     /// Fan an event out to every module, then treat a message as a possible command.
     pub async fn handle(self: &Arc<Self>, event: Event) {
-        for m in self.modules.clone() {
+        if matches!(event, Event::Ready) {
+            self.mark_ready();
+        }
+        for m in self.active() {
             let bot = self.clone();
             let ev = event.clone();
             // one module's slow or failing handler must not hold up the others
@@ -298,7 +359,9 @@ impl Bot {
                 _ => {}
             }
         }
-        for g in &self.checks {
+        let checks: Vec<GlobalCheck> =
+            self.checks.iter().filter(|(id, _)| self.on(id)).map(|(_, g)| g.clone()).collect();
+        for g in &checks {
             g(ctx.clone(), cmd.clone()).await?;
         }
         match &cmd.handler {
@@ -348,7 +411,7 @@ impl Bot {
             return Ok(e);
         }
         let mut e = Embed::new("Help");
-        for m in &self.modules {
+        for m in &self.active() {
             let lines: Vec<String> = self
                 .commands
                 .iter()

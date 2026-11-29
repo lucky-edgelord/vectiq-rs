@@ -35,7 +35,8 @@ impl Module for Core {
             }),
             Command::new("about").help("What this bot is.").run(|ctx: Ctx| async move {
                 let prefix = ctx.bot.config().prefix();
-                let on: Vec<&str> = ctx.bot.modules.iter().filter(|m| !m.id().is_empty()).map(|m| m.id()).collect();
+                let active = ctx.bot.active();
+                let on: Vec<&str> = active.iter().filter(|m| !m.id().is_empty()).map(|m| m.id()).collect();
                 let on = if on.is_empty() { "core only".to_string() } else { on.join(", ") };
                 let n = ctx.bot.vector.communities().await.len();
                 ctx.embed(
@@ -61,7 +62,7 @@ impl Module for Core {
             Command::new("modules").alias("features").help("Which modules are on.").run(|ctx: Ctx| async move {
                 let lines: Vec<String> = ctx
                     .bot
-                    .modules
+                    .active()
                     .iter()
                     .filter(|m| !m.id().is_empty())
                     .map(|m| format!("✅ **{}** `{}`", m.title(), m.id()))

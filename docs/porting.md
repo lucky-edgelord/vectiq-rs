@@ -1,6 +1,6 @@
 # Porting status
 
-What the Rust Vectiq does today, compared with the Python one. A module that isn't ported yet is simply not loaded, even if it is switched on in `config.yaml`.
+What the Rust Vectiq does today, compared with the Python one. A module that isn't ported yet is simply not loaded, even if it is switched on in `config.yaml`. Modules switch on and off live, from the dashboard, MCP or a rollback, as in Python.
 
 | Area | Status |
 | --- | --- |
@@ -14,7 +14,7 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Welcome (messages, DM, join/leave counts) | ✅ |
 | Role menus | ✅ |
 | Onboarding (verify, rules, role menu from YAML, tutorial) | ✅ |
-| Verification (question, button, CAPTCHA links, gate, spam softban, invite gate, device and age checks) | ✅ (the CAPTCHA web page itself comes with the dashboard) |
+| Verification (question, button, CAPTCHA page, gate, spam softban, invite gate, device and age checks) | ✅ |
 | Utility (userinfo, communityinfo, poll, analytics) | ✅ |
 | Leveling (XP, rank and leaderboard cards drawn in Rust, role rewards) | ✅ |
 | Economy (daily, work, pay, bank, shop, inventory, rich list) | ✅ |
@@ -31,6 +31,9 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Games (Tic-Tac-Toe, Connect Four, Trivia, Slots as Mini Apps; the bot referees on the realtime channel; `xdc` feature, on by default) | ✅ |
 | Updates (check, owner DM, `update now`: pull + `cargo build --release` + restart) | ✅ |
 | Restore points (same zip format as Python, schedule, rollback with undo, `--backup`) | ✅ |
-| Webhooks (shared `webhooks.db`, sync, DM the URL, mirror events, rotate) | ✅ (the HTTP endpoint comes with the web server) |
-| Web dashboard | ⏳ |
-| Marketplace modules (Fable, Kitsune, Quantum, Run code, Visual Novel, …) | ⏳ |
+| Webhooks (shared `webhooks.db`, sync, DM the URL, mirror events, rotate, the Discord-compatible HTTP endpoint) | ✅ |
+| Web dashboard (every page, same JSON API, so the same app) | ✅ (the marketplace page doesn't install yet) |
+| MCP server (`vectiq --mcp` for stdio apps) | ✅ (no JSON-module tools) |
+| JSON modules without code (commands, autoresponders, timers, settings), from `data/json-modules` | ✅ |
+| Marketplace data modules (Magic 8-ball, Good vibes, Server rules, Daily question, FAQ helper) | ✅ (as JSON modules) |
+| Marketplace code modules (AI automod, Fable, Kitsune, Quantum, Run code, Reactions, Vectoria, Visual Novel) | ⏳ |

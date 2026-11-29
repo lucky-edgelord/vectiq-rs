@@ -64,3 +64,8 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         dashboard::module(),
     ]
 }
+
+/// Labels for the marketplace modules built into this version (the Python built-ins' come from schema.json).
+pub fn market_meta() -> Vec<serde_json::Value> {
+    vec![]
+}
