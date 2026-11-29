@@ -48,6 +48,7 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Notifications | `notify` `notify add youtube\|twitch\|rss <source> [channel] [role]` `notify remove <id>` `notify check` |
 | Music | `play` `playnext` `search` `join` `leave` `pause` `resume` `skip` `forceskip` `skipto` `back` `replay` `seek` `nowplaying` `queue` `remove` `move` `shuffle` `clearqueue` `removedupes` `leavecleanup` `loop` `volume` `filter` `247` |
 | Games | `games` `game <tictactoe\|connect4\|trivia\|slots>` `gamestats [member]` `gameboard [game]` |
+| Sentire | `sentire` `sentire invite` `sentire log` `sentire restart` `sentire install` (official: `sentire`, `sentire invite`) |
 | Owners | `update` `update now` `restorepoint` `restorepoint create [description]` `restorepoint rollback <n> confirm` `webhooks` `webhooks sync\|rotate\|test` |
 
 ## Develop

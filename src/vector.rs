@@ -159,6 +159,13 @@ pub trait Vector: Send + Sync {
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
         None
     }
+    /// A role's permission bits.
+    async fn role_permissions(&self, _community_id: &str, _role_id: &str) -> Option<u64> {
+        None
+    }
+    async fn set_role_permissions(&self, _community_id: &str, _role_id: &str, _bits: u64) -> anyhow::Result<()> {
+        anyhow::bail!("changing role permissions isn't supported here")
+    }
     /// Who is in a voice channel now (npubs).
     fn voice_members(&self, _channel_id: &str) -> Vec<String> {
         vec![]
@@ -422,6 +429,18 @@ impl Vector for Sdk {
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
         Some(self.bot.clone())
     }
+    async fn role_permissions(&self, community_id: &str, role_id: &str) -> Option<u64> {
+        self.bot
+            .community(community_id)
+            .roles()
+            .ok()?
+            .into_iter()
+            .find(|r| r.role_id == role_id)
+            .map(|r| r.permissions.0)
+    }
+    async fn set_role_permissions(&self, community_id: &str, role_id: &str, bits: u64) -> anyhow::Result<()> {
+        self.bot.community(community_id).role(role_id).set_permissions(vector_sdk::Permissions(bits)).await.map_err(err)
+    }
     #[cfg(feature = "voice")]
     fn voice_members(&self, channel_id: &str) -> Vec<String> {
         self.bot.channel(channel_id).voice_members().into_iter().map(|m| m.npub).collect()
@@ -485,6 +504,7 @@ pub struct FakeState {
     pub voice: HashMap<String, Vec<String>>,
     /// the calls the bot joined
     pub calls: Vec<Arc<FakeVoice>>,
+    pub role_perms: HashMap<String, u64>,
     next: u64,
 }
 
@@ -737,6 +757,17 @@ impl Vector for Fake {
     }
     fn voice_members(&self, channel_id: &str) -> Vec<String> {
         self.with(|s| s.voice.get(channel_id).cloned().unwrap_or_default())
+    }
+    async fn role_permissions(&self, _community_id: &str, role_id: &str) -> Option<u64> {
+        self.with(|s| {
+            s.role_perms.get(role_id).copied().or_else(|| s.roles.iter().any(|r| r.id == role_id).then_some(0))
+        })
+    }
+    async fn set_role_permissions(&self, _community_id: &str, role_id: &str, bits: u64) -> anyhow::Result<()> {
+        self.with(|s| {
+            s.role_perms.insert(role_id.into(), bits);
+        });
+        Ok(())
     }
     async fn join_voice(&self, channel_id: &str) -> anyhow::Result<Arc<dyn VoiceLink>> {
         let v = Arc::new(FakeVoice { channel: channel_id.into(), ..Default::default() });
