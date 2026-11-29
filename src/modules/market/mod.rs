@@ -2,6 +2,7 @@
 //! carrying Python; here each is native Rust with the same id, settings, commands and wording.
 
 pub mod ai_automod;
+pub mod fable;
 pub mod piston;
 pub mod reactions;
 pub mod visualnovel;
@@ -59,9 +60,9 @@ pub fn b(m: &Map<String, Value>, k: &str, d: bool) -> bool {
 
 /// What the dashboard lists about each: name, label, help, group, slot, fields.
 pub fn meta() -> Vec<Value> {
-    vec![ai_automod::meta(), piston::meta(), reactions::meta(), visualnovel::meta()]
+    vec![ai_automod::meta(), fable::meta(), piston::meta(), reactions::meta(), visualnovel::meta()]
 }
 
 pub fn all() -> Vec<std::sync::Arc<dyn crate::framework::Module>> {
-    vec![ai_automod::module(), piston::module(), reactions::module(), visualnovel::module()]
+    vec![ai_automod::module(), fable::module(), piston::module(), reactions::module(), visualnovel::module()]
 }
