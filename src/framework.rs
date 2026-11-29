@@ -459,6 +459,30 @@ pub trait Module: Send + Sync {
     async fn on_event(&self, _bot: &Arc<Bot>, _event: &Event) {}
     /// Called once when the bot starts (and its own background loops can be spawned from here).
     async fn start(&self, _bot: &Arc<Bot>) {}
+    /// A page on the dashboard: (label, icon, scope "community"|"bot", owner only).
+    fn dashboard_page(&self) -> Option<(&'static str, &'static str, &'static str, bool)> {
+        None
+    }
+    /// The page's contents (the general module panel's JSON). `gid` is set for community pages.
+    async fn dashboard_panel(
+        &self,
+        _bot: &Arc<Bot>,
+        _gid: Option<&str>,
+        _viewer: &str,
+    ) -> anyhow::Result<serde_json::Value> {
+        anyhow::bail!("this module has no dashboard page")
+    }
+    /// A button on the page was pressed. Returns the message to show.
+    async fn dashboard_action(
+        &self,
+        _bot: &Arc<Bot>,
+        _action: &str,
+        _gid: Option<&str>,
+        _viewer: &str,
+        _data: &serde_json::Value,
+    ) -> anyhow::Result<String> {
+        anyhow::bail!("unknown action")
+    }
 }
 
 #[cfg(test)]

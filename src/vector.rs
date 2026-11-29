@@ -155,6 +155,10 @@ pub trait Vector: Send + Sync {
     async fn grant_access(&self, community_id: &str, channel_id: &str, npub: &str) -> anyhow::Result<()>;
     /// Download and decrypt an attachment.
     async fn download(&self, file: &File, author: &str) -> anyhow::Result<Vec<u8>>;
+    /// A profile picture's web address, when the member published one.
+    async fn avatar_url(&self, _npub: &str) -> Option<String> {
+        None
+    }
     /// The SDK itself, for what only it can do (Mini App sessions). None in tests.
     fn sdk(&self) -> Option<vector_sdk::VectorBot> {
         None
@@ -409,6 +413,9 @@ impl Vector for Sdk {
     }
     async fn invite(&self, community_id: &str, npub: &str) -> anyhow::Result<()> {
         self.bot.community(community_id).invite(npub).await.map_err(err)
+    }
+    async fn avatar_url(&self, npub: &str) -> Option<String> {
+        self.bot.cached_profile(npub).await.map(|p| p.avatar).filter(|a| a.starts_with("http"))
     }
     async fn avatar(&self, npub: &str) -> Option<Vec<u8>> {
         let url = self.bot.cached_profile(npub).await.map(|p| p.avatar).filter(|a| a.starts_with("http"))?;

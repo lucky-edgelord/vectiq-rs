@@ -182,6 +182,11 @@ pub async fn rotate_url(bot: &Bot, name: &str) -> anyhow::Result<String> {
     Ok(url(&base_url(bot), &w.id, &token))
 }
 
+/// Where a declared hook resolved: (community, channel).
+pub fn resolved(bot: &Bot, name: &str) -> Option<(String, ChannelInfo)> {
+    bot.state::<State>().resolved.lock().unwrap().get(name).cloned()
+}
+
 /// Declared hooks and where they resolved, for the dashboard.
 pub fn status(bot: &Bot) -> Vec<Value> {
     let resolved = bot.state::<State>().resolved.lock().unwrap().clone();

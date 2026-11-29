@@ -49,7 +49,12 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | Music | `play` `playnext` `search` `join` `leave` `pause` `resume` `skip` `forceskip` `skipto` `back` `replay` `seek` `nowplaying` `queue` `remove` `move` `shuffle` `clearqueue` `removedupes` `leavecleanup` `loop` `volume` `filter` `247` |
 | Games | `games` `game <tictactoe\|connect4\|trivia\|slots>` `gamestats [member]` `gameboard [game]` |
 | Sentire | `sentire` `sentire invite` `sentire log` `sentire restart` `sentire install` (official: `sentire`, `sentire invite`) |
+| Dashboard | `dashboard` (DMs a sign-in link) |
 | Owners | `update` `update now` `restorepoint` `restorepoint create [description]` `restorepoint rollback <n> confirm` `webhooks` `webhooks sync\|rotate\|test` |
+
+## Dashboard
+
+Switch it on with `modules: {dashboard: true}`. It serves the same web dashboard as the Python bot (same pages, same JSON API, same sign-in by DM code or password), on `dashboard.host`/`dashboard.port`. Members, cases, bans, leveling, economy, tickets, role menus, giveaways, games, onboarding, the security cam, command limits, announcements, per-role access and the audit log work per community; owners also get settings (with import and export), updates, restore points and webhooks. The JSON-module marketplace page says its modules are built in instead.
 
 ## Develop
 

@@ -36,6 +36,9 @@ regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10"
 roxmltree = "0.20"
+tower = { version = "0.5", default-features = false, features = ["util"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+scrypt = { version = "0.11", default-features = false }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 hex = "0.4"
@@ -51,3 +54,11 @@ tempfile = "3"
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# scrypt runs a password check per dashboard sign-in; unoptimised it takes seconds
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
