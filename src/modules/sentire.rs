@@ -366,6 +366,116 @@ impl Module for Sentire {
             boot(bot).await;
         }
     }
+    fn dashboard_page(&self) -> Option<(&'static str, &'static str, &'static str, bool)> {
+        Some(("Sentire", "⛨", "community", false))
+    }
+    async fn dashboard_panel(&self, bot: &Arc<Bot>, gid: Option<&str>, _viewer: &str) -> anyhow::Result<Value> {
+        let st = status(bot).await;
+        let b = |k: &str| st[k].as_bool().unwrap_or(false);
+        let (state, tone) = if b("running") {
+            (format!("Running · {}", ago(st["uptime"].as_f64().unwrap_or(0.0))), "green")
+        } else if b("building") {
+            ("Building…".to_string(), "yellow")
+        } else {
+            ("Not running".to_string(), "red")
+        };
+        let comms: Vec<&str> =
+            st["communities"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let here = gid.is_some_and(|g| comms.contains(&g) || comms == ["*"]);
+        let npub = st["npub"].as_str().unwrap_or("").to_string();
+        let joined = match gid {
+            Some(g) if !npub.is_empty() => bot.vector.members(g).await.contains(&npub),
+            _ => false,
+        };
+        let armed: Vec<&str> =
+            st["armed"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let mut items = vec![
+            json!({"label": "Sentire", "value": state, "tone": tone}),
+            json!({"label": "In this community", "value": if joined { "Joined" } else { "Not joined" }, "tone": if joined { "green" } else { "yellow" }}),
+            json!({"label": "Watching here", "value": if here { "Yes" } else { "No" }, "tone": if here { "green" } else { "yellow" }}),
+            json!({"label": "Armed", "value": if armed.is_empty() { "Nothing: watches and reports".to_string() } else { armed.join(", ") },
+                   "tone": if armed.is_empty() { "" } else { "green" }}),
+            json!({"label": "Pictures", "value": if b("vision") { "Vision model" } else { "Not checked" }}),
+            json!({"label": "Restarts", "value": st["restarts"]}),
+        ];
+        if !npub.is_empty() {
+            items.push(json!({"label": "Vector ID", "value": npub, "mono": true}));
+        }
+        let mut sections = vec![json!({"type": "status", "items": items})];
+        if let Some(e) = st["error"].as_str().filter(|e| !e.is_empty()) {
+            sections.push(json!({"type": "text", "tone": "warn", "text": e}));
+        }
+        let mut actions = vec![];
+        if b("running") && !joined {
+            actions.push(json!({"id": "invite", "label": "Invite Sentire here", "kind": "primary",
+                "confirm": "Vectiq invites Sentire into this community and gives it a role for what it's armed to do."}));
+        }
+        actions.push(json!({"id": "restart", "label": "Restart", "owner": true}));
+        if !b("building") {
+            let has_binary = st["binary"].as_str().is_some_and(|x| !x.is_empty());
+            actions.push(json!({"id": "install", "label": if has_binary { "Update Sentire" } else { "Install Sentire" }, "owner": true,
+                "confirm": "Downloads Sentire's source and builds it with cargo. Takes a few minutes the first time."}));
+        }
+        sections.push(json!({"type": "actions", "items": actions}));
+        let mut text = "Sentire's rules, ladder, raid response and vision model are under Settings → Sentire. Changes restart it with the new sentinel.toml.".to_string();
+        if b("own_config") {
+            text += &format!("\nUsing your own file: {}", st["config"].as_str().unwrap_or(""));
+        }
+        sections.push(json!({"type": "text", "title": "Settings", "text": text}));
+        let lines: Vec<Value> = st["log"].as_array().cloned().unwrap_or_default();
+        let tail = lines[lines.len().saturating_sub(200)..].to_vec();
+        sections.push(json!({"type": "log", "title": "Sentire's log", "lines": tail}));
+        Ok(
+            json!({"title": "Sentire", "subtitle": "The Sentire moderation bot, run and supervised by Vectiq.", "refresh": 5, "sections": sections}),
+        )
+    }
+    async fn dashboard_action(
+        &self,
+        bot: &Arc<Bot>,
+        action: &str,
+        gid: Option<&str>,
+        _viewer: &str,
+        _data: &Value,
+    ) -> anyhow::Result<String> {
+        match action {
+            "invite" => {
+                let g = gid.ok_or_else(|| anyhow::anyhow!("Pick a community first."))?;
+                invite(bot, g).await?;
+                Ok("Invited. I'll give it its role when it joins.".into())
+            }
+            "restart" => {
+                restart(bot).await;
+                Ok("Restarting Sentire.".into())
+            }
+            "install" => {
+                anyhow::ensure!(
+                    bot.config().bool("plugins.allow_install", false),
+                    "Building from the dashboard is off. Run `vectiq --install-sentire` on the bot's computer, or turn on Settings → Plugins → install from chat."
+                );
+                let (b2, b3) = (bot.clone(), bot.clone());
+                let say: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |m: String| log_note(&b2, &m));
+                bot.spawn(async move {
+                    if let Err(e) = install(&b3, say).await {
+                        log_note(&b3, &format!("build failed: {e}"));
+                    }
+                });
+                Ok("Building Sentire. Follow along in the log.".into())
+            }
+            _ => anyhow::bail!("unknown action"),
+        }
+    }
+}
+
+/// A line in Sentire's log on the dashboard, from Vectiq.
+fn log_note(bot: &Bot, text: &str) {
+    match sidecar(bot) {
+        Some(sc) => sc.say(&format!("[vectiq] {text}")),
+        None => {
+            let at = chrono::Local::now().format("%H:%M:%S");
+            bot.state::<State>().notes.lock().unwrap().push(format!("{at} [vectiq] {text}"));
+            tracing::info!("sentire: {text}");
+        }
+    }
 }
 
 pub fn module() -> Arc<dyn Module> {

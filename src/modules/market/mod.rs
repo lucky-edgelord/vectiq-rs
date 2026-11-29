@@ -70,6 +70,7 @@ pub fn meta() -> Vec<Value> {
         piston::meta(),
         quantum::meta(),
         reactions::meta(),
+        vectoria::meta(),
         visualnovel::meta(),
     ]
 }

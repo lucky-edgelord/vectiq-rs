@@ -114,6 +114,57 @@ impl Module for SentireOfficial {
             )]
     }
     async fn on_event(&self, _bot: &Arc<Bot>, _event: &Event) {}
+    fn dashboard_page(&self) -> Option<(&'static str, &'static str, &'static str, bool)> {
+        Some(("Sentire", "⛨", "community", false))
+    }
+    async fn dashboard_panel(&self, bot: &Arc<Bot>, gid: Option<&str>, _viewer: &str) -> anyhow::Result<Value> {
+        let g = gid.ok_or_else(|| anyhow::anyhow!("Pick a community first."))?;
+        let (joined, has, current) = state(bot, g).await;
+        let may = allowed(bot);
+        let items = vec![
+            json!({"label": "Sentire-001", "value": if joined { "In this community" } else { "Not invited" }, "tone": if joined { "green" } else { "yellow" }}),
+            json!({"label": "Its role", "value": if has { role_name(bot) } else { "Not given".into() }, "tone": if has { "green" } else { "yellow" }}),
+            json!({"label": "May", "value": if may.is_empty() { "Only watch and report".to_string() } else { may.join(", ") }}),
+            json!({"label": "Vector ID", "value": OFFICIAL_NPUB, "mono": true}),
+        ];
+        let mut actions = vec![];
+        if !joined {
+            actions.push(json!({"id": "invite", "label": "Invite Sentire here", "kind": "primary",
+                "confirm": "Sentire-001 is run by VectorPrivacy, not by you. It gets a role that lets it do what Settings → Sentire (official) allows."}));
+        } else if !(has && current) {
+            actions.push(json!({"id": "invite", "label": "Update its role", "kind": "primary"}));
+        }
+        let middle = if actions.is_empty() {
+            json!({"type": "text", "text": "All set."})
+        } else {
+            json!({"type": "actions", "items": actions})
+        };
+        Ok(
+            json!({"title": "Sentire (official)", "subtitle": "The Sentire-001 moderation bot, run by VectorPrivacy.", "refresh": 15, "sections": [
+                {"type": "status", "items": items},
+                middle,
+                {"type": "text", "title": "Its rules",
+                 "text": "Sentire-001 keeps its own settings. In the community, try /help, /status, /words, /links and /ladder. What it may do is set by its role: Settings → Sentire (official)."},
+            ]}),
+        )
+    }
+    async fn dashboard_action(
+        &self,
+        bot: &Arc<Bot>,
+        action: &str,
+        gid: Option<&str>,
+        _viewer: &str,
+        _data: &Value,
+    ) -> anyhow::Result<String> {
+        anyhow::ensure!(action == "invite", "unknown action");
+        let g = gid.ok_or_else(|| anyhow::anyhow!("Pick a community first."))?;
+        let what = invite(bot, g).await?;
+        Ok(if what == "invited it" {
+            "Invited. I'll give it its role when it joins.".into()
+        } else {
+            format!("Done: {what}.")
+        })
+    }
 }
 
 pub fn module() -> Arc<dyn Module> {

@@ -52,7 +52,7 @@ async fn webhooks_sync_dm_mirror_and_rotate() {
     assert!(lines.iter().any(|l| l.contains("ci: already set up in #general")));
     assert!(lines.iter().any(|l| l.contains("lost: channel 'nowhere' not found")));
     // mirrored events
-    for m in bot.modules.clone() {
+    for m in bot.modules() {
         m.start(&bot).await;
     }
     fake.clear();

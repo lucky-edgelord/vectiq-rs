@@ -522,3 +522,96 @@ pub fn validate(raw: &[u8], reserved: &[&str]) -> Checked {
     let ok = c.errors.is_empty();
     Checked { module: ok.then_some(Value::Object(m)), errors: c.errors, warnings: c.warnings }
 }
+
+// -- what the Marketplace page shows (Python fmt.digest, dumps, kind, summary, template, PROMPT) ---------------
+
+pub const CATALOG_FORMAT: &str = "vectiq-catalog";
+
+pub fn digest(data: &[u8]) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(data))
+}
+
+/// How a module file is written: two-space indent, UTF-8, a newline at the end.
+pub fn dumps(module: &Value) -> String {
+    serde_json::to_string_pretty(module).unwrap_or_default() + "\n"
+}
+
+/// `code` if it runs Python, else `data` (commands, autoresponders and timers only).
+pub fn kind(module: &Value) -> &'static str {
+    if module.get("code").is_some_and(|c| !c.is_null() && c != &json!({})) {
+        "code"
+    } else {
+        "data"
+    }
+}
+
+/// The facts people see before installing, and the catalog lists.
+pub fn summary(m: &Value) -> Value {
+    let names =
+        |k: &str, f: &str| -> Vec<Value> { m[k].as_array().into_iter().flatten().map(|x| x[f].clone()).collect() };
+    let count = |k: &str| m[k].as_array().map_or(0, Vec::len);
+    let mut files: Vec<String> =
+        m["code"]["files"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    files.sort();
+    let mut packages: Vec<String> = m["code"]["packages"]
+        .as_object()
+        .map(|o| o.values().filter_map(|v| v.as_str().map(String::from)).collect())
+        .unwrap_or_default();
+    packages.sort();
+    let or = |k: &str, d: Value| m.get(k).cloned().unwrap_or(d);
+    json!({
+        "id": m["id"], "name": m["name"], "summary": or("summary", json!("")), "description": or("description", json!("")),
+        "group": m["group"], "release": m["release"], "author": or("author", json!("")), "license": or("license", json!("")),
+        "homepage": or("homepage", json!("")), "tags": or("tags", json!([])), "kind": kind(m), "provides": or("provides", json!("")),
+        "icon": or("icon", json!("")), "images": or("images", json!([])),
+        "commands": names("commands", "name"), "autoresponders": count("autoresponders"), "timers": count("timers"),
+        "settings": names("settings", "label"), "files": files, "packages": packages,
+    })
+}
+
+/// A small complete module that shows every part except code. Give it to an AI as an example.
+pub fn template() -> Value {
+    let t = json!({
+        "format": FORMAT, "version": 1, "id": "hello_world", "name": "Hello world",
+        "summary": "Greets people and answers a question.", "group": "Fun", "release": "1.0.0", "author": "you",
+        "license": "MIT", "tags": ["example"],
+        "settings": [
+            {"key": "greeting", "label": "Greeting", "type": "text", "default": "Hello, {user}!",
+             "help": "What the hello command says"},
+            {"key": "channel", "label": "Daily post channel", "type": "channel", "default": "general"},
+            {"key": "time", "label": "Daily post time", "type": "text", "default": "09:00", "help": "24-hour, like 09:00"},
+        ],
+        "commands": [
+            {"name": "hello", "aliases": ["hi"], "help": "Say hello", "reply": "{settings.greeting}", "cooldown": 5},
+            {"name": "flip", "help": "Flip a coin", "replies": ["Heads", "Tails"]},
+            {"name": "about", "help": "About this community", "card": {"title": "{community}", "color": "#59fcb3"},
+             "reply": "{community} has {members} members. Ask away, {mention}."},
+        ],
+        "autoresponders": [
+            {"match": "word", "phrases": ["good morning", "gm"], "react": ["☀️"], "cooldown": 30},
+            {"match": "contains", "phrases": ["how do i join"], "reply": "Ask a moderator, {user}!", "cooldown": 120},
+        ],
+        "timers": [
+            {"channel": "{settings.channel}", "at": "{settings.time}", "timezone": "UTC", "order": "random",
+             "replies": ["Good morning, {community}!", "A new day: what are you working on?"]},
+        ],
+    });
+    validate(t.to_string().as_bytes(), &[]).module.unwrap_or(t)
+}
+
+/// The prompt is one long instruction per line on purpose: it is pasted into a chat with an AI.
+pub const PROMPT: &str = r##"Write a Vectiq module as one JSON file. Vectiq is a bot for Vector messenger communities.
+
+Use exactly this shape (no comments, no trailing commas, nothing before or after the JSON):
+{"format":"vectiq-module","version":1,"id":"lowercase_id","name":"Name","summary":"One line","group":"Community|Fun|Members|Safety|Integrations","release":"1.0.0","author":"","license":"MIT","tags":["..."],
+ "settings":[{"key":"name","label":"Label","type":"text|longtext|int|number|bool|channel|enum|list","default":...,"help":"","options":["for enum"]}],
+ "commands":[{"name":"cmd","aliases":[],"help":"what it does","reply":"text" OR "replies":["one is picked at random"],"card":{"title":"optional: show as a card","color":"#59fcb3"},"react":["emoji"],"cooldown":3,"roles":["only these roles"],"channels":["only these channels"],"dm":false,"delete_trigger":false}],
+ "autoresponders":[{"match":"contains|word|exact|startswith|endswith","phrases":["..."],"reply":"..." OR "replies":[...],"react":["emoji"],"cooldown":60,"channels":[]}],
+ "timers":[{"channel":"channel name or {settings.key}","every_minutes":60 OR "at":"18:30","timezone":"Europe/London","order":"random|in_turn","replies":["..."],"card":{"title":"..."}}]}
+
+In any text you may use {user} {mention} {args} (what followed the command) {channel} {community} {members} {prefix} and {settings.key}.
+Put anything a community would want to change (texts, links, channel names, times) in "settings" and refer to it with {settings.key}.
+Keep replies short and friendly. Commands are lowercase. Do not include "code".
+The module I want:
+"##;

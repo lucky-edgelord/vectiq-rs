@@ -33,6 +33,10 @@ async fn official_invite_then_role() {
         "{}",
         fake.last()
     );
+    // its dashboard page
+    let m = bot.module("sentire_official").unwrap();
+    let page = m.dashboard_panel(&bot, Some("g1"), MOD).await.unwrap().to_string();
+    assert!(page.contains("In this community") && page.contains("All set.") && page.contains(OFFICIAL_NPUB), "{page}");
 }
 
 #[tokio::test]
@@ -51,4 +55,12 @@ async fn self_hosted_without_a_binary_says_how() {
         "{}",
         fake.last()
     );
+    // its dashboard page, and building from it is off unless allowed
+    let m = bot.module("sentire").unwrap();
+    let page = m.dashboard_panel(&bot, Some("g1"), MOD).await.unwrap();
+    let items = page["sections"][0]["items"].to_string();
+    assert!(items.contains("Not running") && items.contains("Not joined"), "{items}");
+    assert!(page.to_string().contains("Install Sentire") && page["refresh"] == 5);
+    let e = m.dashboard_action(&bot, "install", Some("g1"), MOD, &serde_json::json!({})).await.unwrap_err();
+    assert!(e.to_string().starts_with("Building from the dashboard is off."), "{e}");
 }

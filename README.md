@@ -53,9 +53,22 @@ Switching from the Python bot: stop it, point this one at the same folder, start
 | MCP | `mcp` (how to connect an AI assistant) |
 | Owners | `update` `update now` `restorepoint` `restorepoint create [description]` `restorepoint rollback <n> confirm` `webhooks` `webhooks sync\|rotate\|test` |
 
+The marketplace's modules with code are built in (switch them on under Settings → Modules, or *Get* them on the Marketplace page):
+
+| Module | Commands |
+| --- | --- |
+| AI automod | `aicheck` |
+| Fable (character gacha) | `roll` `claim` `harem` `im` `wish` `party` `givechar` `trade` `steal` `merge` `divorce` `fdaily` `tu` `fshop` `fbuy` `fable` |
+| Run code (Piston) | `run` `langs` `rundel` |
+| Anime reactions | `react` `reactions` `reactadd` `reactremove` |
+| Visual Novel | `vn` `vnmap` `vngo` `vnreset` `vnface` |
+| Quantum Lab | `qc` `qlab` |
+| Kitsune (needs ffmpeg and a NovelAI token for videos) | `kit` `kitsune` `kitmemory` `kitforget` `kitface` `kitprofile` |
+| Vectoria (needs ffmpeg, and `vecvoice` once, for videos) | `vec` `vectoria` `vecmemory` `vecforget` `vecface` `vecprofile` `vecvoice` |
+
 ## Dashboard
 
-Switch it on with `modules: {dashboard: true}`. It serves the same web dashboard as the Python bot (same pages, same JSON API, same sign-in by DM code or password), on `dashboard.host`/`dashboard.port`. Members, cases, bans, leveling, economy, tickets, role menus, giveaways, games, onboarding, the security cam, command limits, announcements, per-role access and the audit log work per community; owners also get settings (with import and export), updates, restore points and webhooks. The Structure page (channels, categories, roles and per-channel permissions) works too. The JSON-module marketplace page says its modules are built in instead.
+Switch it on with `modules: {dashboard: true}`. It serves the same web dashboard as the Python bot (same pages, same JSON API, same sign-in by DM code or password), on `dashboard.host`/`dashboard.port`. Members, cases, bans, leveling, economy, tickets, role menus, giveaways, games, onboarding, the security cam, command limits, announcements, per-role access and the audit log work per community; owners also get settings (with import and export), updates, restore points and webhooks. The Structure page (channels, categories, roles and per-channel permissions) works too. The Marketplace page browses, installs, updates, removes and exports JSON modules without a restart; modules that carry Python can't run here, so the marketplace's own are built in and *Get* switches one on.
 
 With `verification.mode: captcha` the dashboard also serves the CAPTCHA page (`/verify/<link>`); with the dashboard off, the bot serves just that page on the same address.
 

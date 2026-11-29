@@ -536,7 +536,7 @@ async fn users_delete(State(web): State<Shared>, headers: HeaderMap, Path(userna
 /// Modules with a dashboard page: (module id, label, icon, scope, owner only).
 fn panels(bot: &Bot) -> Vec<(String, String, String, String, bool)> {
     let mut out: Vec<_> = bot
-        .modules
+        .modules()
         .iter()
         .filter(|m| m.id().is_empty() || bot.config().enabled(m.id()))
         .filter_map(|m| {
@@ -601,13 +601,7 @@ async fn panel_module(
     if spec.3 == "community" && g.is_none() {
         return fail(400, "Pick a community first.");
     }
-    let m = web
-        .bot
-        .modules
-        .iter()
-        .find(|m| m.id() == name)
-        .cloned()
-        .ok_or_else(|| ApiError::new(404, "That module has no dashboard page."))?;
+    let m = web.bot.module(name).ok_or_else(|| ApiError::new(404, "That module has no dashboard page."))?;
     Ok((m, g))
 }
 

@@ -720,22 +720,119 @@ async fn webhooks_test(State(web): State<Shared>, headers: HeaderMap, Path(name)
     Ok(Json(json!({"ok": true, "message": format!("Test posted in #{}.", ch.name)})))
 }
 
-/// The JSON-module marketplace isn't part of this build: the page says so instead of failing.
+// -- the Marketplace page: JSON modules to browse, check, install, update, remove and export (owners only) ----
+
+use crate::jsonmods::{fmt as jfmt, market};
+
+/// A plain-words problem is a 400 the page shows; anything else a 502 (GitHub unreachable and so on).
+fn market_err(e: anyhow::Error) -> ApiError {
+    if e.downcast_ref::<market::Problem>().is_some() {
+        ApiError::new(400, e.to_string())
+    } else {
+        ApiError::new(502, e.to_string())
+    }
+}
+
 async fn library(State(web): State<Shared>, headers: HeaderMap) -> ApiResult {
     web.owner(&headers).await?;
     let c = web.bot.config().clone();
     Ok(Json(
-        json!({"installed": [], "exportable": [], "allow_code": false, "repo": c.get("marketplace.repo"), "branch": c.get("marketplace.branch"),
-                   "template": "", "prompt": "", "unavailable": "The marketplace's modules are built into this version of Vectiq. Switch them on under Settings > Modules."}),
+        json!({"installed": market::installed(&web.bot), "exportable": market::exportable(&web.bot), "allow_code": false,
+                   "repo": c.get("marketplace.repo"), "branch": c.get("marketplace.branch"),
+                   "template": jfmt::dumps(&jfmt::template()), "prompt": jfmt::PROMPT}),
     ))
 }
 
-async fn library_other(State(web): State<Shared>, headers: HeaderMap) -> ApiResult {
+#[derive(serde::Deserialize)]
+struct Fresh {
+    #[serde(default)]
+    fresh: Option<String>,
+    #[serde(default)]
+    settings: Option<String>,
+}
+
+fn truthy(v: &Option<String>) -> bool {
+    v.as_deref().is_some_and(|x| matches!(x.to_lowercase().as_str(), "true" | "1" | "yes" | "on"))
+}
+
+async fn library_browse(State(web): State<Shared>, headers: HeaderMap, Query(q): Query<Fresh>) -> ApiResult {
     web.owner(&headers).await?;
-    fail(
-        400,
-        "The marketplace's modules are built into this version of Vectiq. Switch them on under Settings > Modules.",
+    Ok(Json(market::browse(&web.bot, truthy(&q.fresh)).await))
+}
+
+async fn library_check(State(web): State<Shared>, headers: HeaderMap, raw: Bytes) -> ApiResult {
+    web.owner(&headers).await?;
+    let data = body(&raw)?;
+    Ok(Json(market::check(&web.bot, text(&data, "text").as_bytes())))
+}
+
+async fn library_preview(State(web): State<Shared>, headers: HeaderMap, raw: Bytes) -> ApiResult {
+    web.owner(&headers).await?;
+    let data = body(&raw)?;
+    market::preview(&web.bot, &text(&data, "id")).await.map(Json).map_err(market_err)
+}
+
+async fn library_install(State(web): State<Shared>, headers: HeaderMap, raw: Bytes) -> ApiResult {
+    let npub = web.owner(&headers).await?;
+    let data = body(&raw)?;
+    let on = data.get("on").and_then(Value::as_bool);
+    let (done, how) = if !text(&data, "id").is_empty() {
+        let done = market::install_from_market(&web.bot, &text(&data, "id"), on, &npub).await.map_err(market_err)?;
+        (done, format!("from {}", web.bot.config().str("marketplace.repo", "")))
+    } else if !text(&data, "text").is_empty() {
+        let name: String = Some(text(&data, "filename"))
+            .filter(|f| !f.is_empty())
+            .unwrap_or("pasted".into())
+            .chars()
+            .take(120)
+            .collect();
+        let done = market::install_text(&web.bot, text(&data, "text").as_bytes(), &format!("file {name}"), on, &npub)
+            .await
+            .map_err(market_err)?;
+        (done, "from a file".to_string())
+    } else {
+        return fail(400, "Choose a module first.");
+    };
+    web.audit(
+        &npub,
+        "installed a module",
+        &format!("{} {} {how}", done["id"].as_str().unwrap_or(""), done["release"].as_str().unwrap_or("")),
+        "",
     )
+    .await;
+    let mut out = json!({"ok": true});
+    for (k, v) in done.as_object().cloned().unwrap_or_default() {
+        out[k] = v;
+    }
+    Ok(Json(out))
+}
+
+async fn library_remove(State(web): State<Shared>, headers: HeaderMap, Path(mid): Path<String>) -> ApiResult {
+    let npub = web.owner(&headers).await?;
+    let message = market::remove(&web.bot, &mid, &npub).await.map_err(market_err)?;
+    web.audit(&npub, "removed a module", &mid, "").await;
+    Ok(Json(json!({"ok": true, "message": message})))
+}
+
+async fn library_export(
+    State(web): State<Shared>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    Query(q): Query<Fresh>,
+) -> Result<Response, ApiError> {
+    web.owner(&headers).await?;
+    let m = market::export(&web.bot, &name, truthy(&q.settings)).map_err(market_err)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/json".to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}{}\"", m["id"].as_str().unwrap_or(&name), jfmt::SUFFIX),
+            ),
+        ],
+        jfmt::dumps(&m),
+    )
+        .into_response())
 }
 
 pub fn routes(r: Router<Shared>) -> Router<Shared> {
@@ -754,10 +851,10 @@ pub fn routes(r: Router<Shared>) -> Router<Shared> {
         .route("/api/webhooks/{name}/rotate", post(webhooks_rotate))
         .route("/api/webhooks/{name}/test", post(webhooks_test))
         .route("/api/library", get(library))
-        .route("/api/library/browse", get(library_other))
-        .route("/api/library/check", post(library_other))
-        .route("/api/library/preview", post(library_other))
-        .route("/api/library/install", post(library_other))
-        .route("/api/library/{mid}", axum::routing::delete(library_other))
-        .route("/api/library/export/{name}", get(library_other))
+        .route("/api/library/browse", get(library_browse))
+        .route("/api/library/check", post(library_check))
+        .route("/api/library/preview", post(library_preview))
+        .route("/api/library/install", post(library_install))
+        .route("/api/library/{mid}", axum::routing::delete(library_remove))
+        .route("/api/library/export/{name}", get(library_export))
 }
