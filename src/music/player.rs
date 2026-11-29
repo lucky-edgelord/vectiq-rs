@@ -130,7 +130,9 @@ impl Player {
         if !self.paused.swap(true, Ordering::SeqCst) {
             let queued = (self.link.queued().as_secs_f64() / 0.02) as u64;
             self.link.hush();
-            let _ = self.frames.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |f| Some(f.saturating_sub(queued)));
+            // the feeder is paused now, so nothing else changes the count meanwhile
+            let fed = self.frames.load(Ordering::SeqCst);
+            self.frames.store(fed.saturating_sub(queued), Ordering::SeqCst);
         }
     }
     pub fn resume(&self) {
