@@ -16,7 +16,13 @@ async fn official_invite_then_role() {
     assert!(fake.sent().contains(&Sent::Invite("g1".into(), OFFICIAL_NPUB.into())));
     fake.with(|s| s.members.push(OFFICIAL_NPUB.into()));
     bot.dispatch(say(MOD, "!sentire role")).await;
-    assert!(fake.last().contains("Sentire is here; I made the **Sentire** role."), "{}", fake.last());
+    // the background "grant when it joins" task may have made the role first; either way it's there now
+    let last = fake.last();
+    assert!(
+        last.contains("Sentire is here; I made the **Sentire** role.")
+            || last.contains("Sentire is here; I updated the **Sentire** role."),
+        "{last}"
+    );
     let role = fake.with(|s| s.roles.iter().find(|r| r.name == "Sentire").unwrap().id.clone());
     assert_eq!(fake.with(|s| s.role_perms[&role]), perm::MANAGE_MESSAGES | perm::KICK);
     bot.dispatch(say(MOD, "!sentire")).await;
