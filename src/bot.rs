@@ -267,6 +267,8 @@ impl Bot {
     pub async fn handle(self: &Arc<Self>, event: Event) {
         if matches!(event, Event::Ready) {
             self.mark_ready();
+            let bot = self.clone();
+            tokio::spawn(async move { crate::profile::apply(&bot).await });
         }
         for m in self.active() {
             let bot = self.clone();

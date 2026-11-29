@@ -3,6 +3,7 @@
 
 pub mod ai_automod;
 pub mod fable;
+pub mod kitsune;
 pub mod piston;
 pub mod quantum;
 pub mod reactions;
@@ -61,13 +62,22 @@ pub fn b(m: &Map<String, Value>, k: &str, d: bool) -> bool {
 
 /// What the dashboard lists about each: name, label, help, group, slot, fields.
 pub fn meta() -> Vec<Value> {
-    vec![ai_automod::meta(), fable::meta(), piston::meta(), quantum::meta(), reactions::meta(), visualnovel::meta()]
+    vec![
+        ai_automod::meta(),
+        fable::meta(),
+        kitsune::meta(),
+        piston::meta(),
+        quantum::meta(),
+        reactions::meta(),
+        visualnovel::meta(),
+    ]
 }
 
 pub fn all() -> Vec<std::sync::Arc<dyn crate::framework::Module>> {
     vec![
         ai_automod::module(),
         fable::module(),
+        kitsune::module(),
         piston::module(),
         quantum::module(),
         reactions::module(),

@@ -725,3 +725,274 @@ mod quantum_lab {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+mod kitsune_bot {
+    use super::*;
+    use vectiq::modules::market::kitsune::{self, guess, sentences, split_lines, video};
+    use vectiq::testing::OWNER;
+
+    /// 20 small sprite frames, as the marketplace ships them (mood/frame.webp).
+    fn sprites() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("kit-sprites-{}-{}", std::process::id(), rand::random::<u32>()));
+        for (i, mood) in video::MOODS.iter().enumerate() {
+            std::fs::create_dir_all(dir.join(mood)).unwrap();
+            for (j, name) in video::FRAMES.iter().enumerate() {
+                let im = image::RgbaImage::from_fn(40, 60, |x, y| {
+                    image::Rgba([(i * 40) as u8, (j * 60) as u8, (x + y) as u8, if x > 5 { 255 } else { 0 }])
+                });
+                let mut out = std::fs::File::create(dir.join(mood).join(format!("{name}.webp"))).unwrap();
+                image::DynamicImage::ImageRgba8(im).write_to(&mut out, image::ImageFormat::WebP).unwrap();
+            }
+        }
+        dir
+    }
+
+    fn files(fake: &vectiq::vector::Fake) -> Vec<(String, usize, String)> {
+        fake.sent()
+            .into_iter()
+            .filter_map(|s| {
+                if let Sent::File { filename, bytes, caption, .. } = s {
+                    Some((filename, bytes, caption))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    fn reacts(fake: &vectiq::vector::Fake) -> Vec<(String, String)> {
+        fake.sent()
+            .into_iter()
+            .filter_map(|s| if let Sent::React { message, emoji, .. } = s { Some((message, emoji)) } else { None })
+            .collect()
+    }
+
+    fn last_id(fake: &vectiq::vector::Fake) -> String {
+        fake.sent()
+            .into_iter()
+            .rev()
+            .find_map(|s| match s {
+                Sent::Message { id, .. } => Some(id),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn moods_and_spoken_lines_like_python() {
+        assert_eq!(guess("Haha, that's awesome!"), "happy");
+        assert_eq!(guess("Ugh, spoilers are the worst."), "mad");
+        assert_eq!(guess("Aww, you're too nice, I'm blushing."), "shy");
+        assert_eq!(guess("The weather is a thing."), "neutral");
+        assert_eq!(guess("happy and sad"), "neutral"); // a tie
+        assert_eq!(guess("unhappy"), "neutral"); // the word has to start there
+        assert_eq!(
+            sentences("Hi there! How are you?\nFine… thanks. 3.5 stars"),
+            vec!["Hi there!", "How are you?", "Fine…", "thanks.", "3.5 stars"]
+        );
+        let long = "This is a really long sentence that keeps going, with many words in it, far past what fits on one line of subtitles.";
+        let lines = split_lines(long);
+        assert_eq!(
+            lines,
+            vec![
+                "This is a really long sentence that keeps going, with many words in it, far",
+                "past what fits on one line of subtitles."
+            ]
+        );
+        assert_eq!(split_lines(&"x".repeat(170)).iter().map(|l| l.len()).collect::<Vec<_>>(), vec![81, 81, 8]);
+        assert_eq!(video::srt_time(3_723_456_789), "01:02:03,456");
+        assert_eq!(video::srt_text(&[(0, 1_500_000, "Hi".into())]), "1\n00:00:00,000 --> 00:00:01,500\nHi\n\n");
+        assert_eq!(video::escape_filter_path("C:\\a'b"), "C\\:\\\\a\\'b");
+        // a loud stretch opens her mouth (and flaps it), silence keeps it shut
+        let mut y = vec![0.0f32; 22050];
+        y.extend((0..22050).map(|i| (i as f32 / 10.0).sin() * 0.5));
+        let m = video::mouth_track(&y, video::SMOOTH_FPS);
+        assert_eq!(m.len(), 49); // ceil(44100 / 918), as numpy pads
+        assert!(!m[..20].iter().any(|v| *v) && m[30..].iter().filter(|v| **v).count() > 10 && m[30..].contains(&false));
+        let a = video::audio_analysis(&y);
+        let numpy: Vec<usize> = [vec![0; 16], vec![2; 16], vec![0]].concat(); // what the Python module computes
+        assert_eq!(a, numpy);
+        let blinks = video::blink_track(24 * 10, 24, &mut rand::rngs::StdRng::seed_from_u64(1));
+        assert!(blinks.iter().filter(|b| **b).count() >= 6);
+        use rand::SeedableRng;
+    }
+
+    #[tokio::test]
+    async fn kit_talks_remembers_and_counts_votes() {
+        let app = Router::new().route(
+            "/api/chat",
+            post(|Json(b): Json<Value>| async move {
+                let first = b["messages"][0]["content"].as_str().unwrap_or("").to_string();
+                let line = if first.starts_with("You maintain Kitsune's long-term memory") {
+                    assert!(first.contains("Kitsune: Haha"), "{first}");
+                    "Likes Frieren. Calls her kit."
+                } else {
+                    assert!(first.contains("You are Kitsune") && first.contains("You are talking with"));
+                    "Haha, that's awesome, kit!"
+                };
+                Json(json!({"message": {"role": "assistant", "content": line}}))
+            }),
+        );
+        let url = serve(app).await;
+        let dir = sprites();
+        let yaml = format!(
+            "modules: {{kitsune: true}}\nkitsune: {{ollama_host: \"{url}\", sprites_url: \"{}\", compact_after: 2, keep_recent: 0, video_size: 128}}\n",
+            dir.display()
+        );
+        let (bot, fake) = rig(modules::all(), &yaml).await;
+        bot.dispatch(say(MEMBER, "!kit")).await;
+        assert!(fake.last().starts_with("🦊 Hm? Say something, kit."));
+        let msg = say(MEMBER, "!kit I finished Frieren");
+        bot.dispatch(msg.clone()).await;
+        assert_eq!(fake.last(), "Haha, that's awesome, kit!");
+        let answer = last_id(&fake);
+        let r = reacts(&fake);
+        assert!(r.contains(&(msg.id.clone(), "😄".into())), "{r:?}");
+        assert!(r.contains(&(answer.clone(), "👍".into())) && r.contains(&(answer.clone(), "👎".into())));
+        // her own 👍 doesn't count; theirs does, and taking it back removes it
+        for by in [bot.vector.npub(), MEMBER.to_string()] {
+            bot.handle(Event::Reaction {
+                chat_id: "c1".into(),
+                community_id: Some("g1".into()),
+                message_id: answer.clone(),
+                emoji: "👍".into(),
+                by,
+            })
+            .await;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let st = kitsune::store(&bot).unwrap();
+        assert_eq!((st.stats()["up"].clone(), st.stats()["text"].clone()), (json!(1), json!(1)));
+        bot.handle(Event::ReactionRemoved {
+            chat_id: "c1".into(),
+            community_id: Some("g1".into()),
+            message_id: answer.clone(),
+            by: MEMBER.into(),
+            still: vec![],
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(st.stats()["up"], json!(0));
+        // a reply to her answer carries on (in text), quoting what she said; then the memory is compacted
+        let mut again = say(MEMBER, "Who's your favourite?");
+        again.reply_to = Some(answer.clone());
+        bot.handle(Event::Message(again)).await;
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert_eq!(fake.texts().iter().filter(|t| t.as_str() == "Haha, that's awesome, kit!").count(), 2);
+        assert!(st.recent(8)[0].prompt.starts_with("(Replying to what you said: \"Haha, that's awesome, kit!\")"));
+        bot.dispatch(say(MEMBER, "!kitmemory")).await;
+        assert_eq!(fake.last(), "🦊 What I remember about you:\n> Likes Frieren. Calls her kit.");
+        bot.dispatch(say(MEMBER, "!kitforget")).await;
+        assert_eq!(fake.last(), "🦊 Forgotten. Who are you again?");
+        bot.dispatch(say(MEMBER, "!kitforget")).await;
+        assert_eq!(fake.last(), "🦊 We haven't even talked yet, kit.");
+        bot.dispatch(say(MEMBER, "!kitmemory")).await;
+        assert_eq!(fake.last(), "🦊 Nothing yet, kit. Talk to me!");
+        // a video without a voice falls back to text and says why
+        bot.dispatch(say(MEMBER, "!kitsune hello")).await;
+        assert!(fake.last().starts_with("Haha, that's awesome, kit!\n\n-# No video: "), "{}", fake.last());
+        assert_eq!(st.stats()["text"], json!(3));
+        // faces
+        bot.dispatch(say(MEMBER, "!kitface shy")).await;
+        bot.dispatch(say(MEMBER, "!kitface nope")).await;
+        let f = files(&fake);
+        assert_eq!(
+            f.iter().map(|x| (x.0.as_str(), x.2.as_str())).collect::<Vec<_>>(),
+            vec![("shy.png", "-# shy"), ("happy.png", "-# happy")]
+        );
+        // the dashboard
+        let page = bot.module("kitsune").unwrap().dashboard_panel(&bot, None, OWNER).await.unwrap();
+        let text = page.to_string();
+        assert!(
+            text.contains("Latest chats") && text.contains("Make the bot Kitsune") && text.contains("\"People\""),
+            "{text}"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn kitprofile_gives_the_bot_her_name_and_picture() {
+        let (bot, fake) = rig(modules::all(), "modules: {kitsune: true}\nkitsune: {sprites_url: /nowhere}\n").await;
+        bot.dispatch(say(MEMBER, "!kitprofile")).await;
+        assert_eq!(fake.last(), "Only the bot's owners can change the bot's profile.");
+        bot.dispatch(say(OWNER, "!kitprofile")).await;
+        assert_eq!(fake.last(), "🦊 Done, I'm Kitsune now. It can take a minute to show everywhere.");
+        let p = fake
+            .sent()
+            .into_iter()
+            .find_map(
+                |s| if let Sent::Profile { name, about, picture } = s { Some((name, about, picture)) } else { None },
+            )
+            .unwrap();
+        assert_eq!(p.0, "Kitsune");
+        assert!(
+            p.1.starts_with("🦊 The Fox Mafia's")
+                && p.2.ends_with("kitsune/avatar.png")
+                && std::path::Path::new(&p.2).is_file()
+        );
+        assert_eq!(bot.config().str("profile.name", ""), "Kitsune");
+        // the picture is uploaded once: applying again changes nothing
+        fake.clear();
+        assert!(vectiq::profile::apply(&bot).await.is_empty());
+        let page = bot.module("kitsune").unwrap().dashboard_panel(&bot, None, OWNER).await.unwrap().to_string();
+        assert!(!page.contains("Make the bot Kitsune"));
+        // with no sprites she isn't ready, and says so
+        bot.dispatch(say(MEMBER, "!kit hi")).await;
+        assert!(
+            fake.last()
+                .starts_with("🦊 I'm not ready yet: couldn't get her sprites from /nowhere (happy/open_closed: "),
+            "{}",
+            fake.last()
+        );
+    }
+
+    #[tokio::test]
+    async fn kitsune_answers_in_a_talking_video() {
+        if !video::which("ffmpeg") || !video::which("ffprobe") {
+            eprintln!("no ffmpeg here: skipping the video");
+            return;
+        }
+        let wav = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=frequency=300:duration=0.6", "-f", "mp3", "pipe:1"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert!(!wav.is_empty());
+        let voice = Router::new()
+            .route(
+                "/ai/generate-voice",
+                post(move |Json(b): Json<Value>| {
+                    let wav = wav.clone();
+                    async move {
+                        assert_eq!((b["seed"].as_str(), b["version"].as_str()), (Some("Aurae"), Some("v2")));
+                        wav
+                    }
+                }),
+            )
+            .route(
+                "/api/chat",
+                post(|| async {
+                    Json(json!({"message": {"content": "Hello there, kit. Ugh, spoilers are the worst!"}}))
+                }),
+            );
+        let url = serve(voice).await;
+        let dir = sprites();
+        let yaml = format!(
+            "modules: {{kitsune: true}}\nkitsune: {{ollama_host: \"{url}\", sprites_url: \"{}\", video_size: 128}}\n",
+            dir.display()
+        );
+        let (bot, fake) = rig(modules::all(), &yaml).await;
+        bot.update_config(|c| {
+            c.env.insert("NOVELAI_TOKEN".into(), "test".into());
+            c.env.insert("KITSUNE_NOVELAI_URL".into(), url.clone());
+        });
+        let msg = say(MEMBER, "!kitsune hi");
+        bot.dispatch(msg.clone()).await;
+        let f = files(&fake);
+        assert_eq!(f.len(), 1, "{:?}", fake.sent());
+        assert!(f[0].0 == "kitsune.mp4" && f[0].1 > 1000, "{f:?}");
+        assert!(reacts(&fake).contains(&(msg.id, "😠".into())));
+        assert_eq!(kitsune::store(&bot).unwrap().stats()["video"], json!(1));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
