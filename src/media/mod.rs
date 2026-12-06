@@ -1,4 +1,4 @@
-//! Music in voice channels (Python `music/`): the queue (pure logic), finding tracks with the `yt-dlp` program,
+//! Media in voice channels (Python `media/`): the queue (pure logic), finding tracks with the `yt-dlp` program,
 //! and streaming them through `ffmpeg` as 48 kHz mono PCM. Stream links expire, so they are looked up just
 //! before a track plays, not when it is queued.
 
@@ -347,7 +347,7 @@ async fn ytdlp(args: Vec<String>, cookies: &str) -> anyhow::Result<Value> {
     let out = match tokio::time::timeout(std::time::Duration::from_secs(60), cmd.output()).await {
         Err(_) => anyhow::bail!("yt-dlp took too long"),
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            anyhow::bail!("music needs yt-dlp: install it (pip install yt-dlp) and put it on the PATH")
+            anyhow::bail!("media needs yt-dlp: install it (pip install yt-dlp) and put it on the PATH")
         }
         Ok(r) => r?,
     };
@@ -427,7 +427,7 @@ impl Ffmpeg {
             .spawn()
             .map_err(|e| {
                 if e.kind() == std::io::ErrorKind::NotFound {
-                    anyhow::anyhow!("music needs ffmpeg on the PATH")
+                    anyhow::anyhow!("media needs ffmpeg on the PATH")
                 } else {
                     e.into()
                 }

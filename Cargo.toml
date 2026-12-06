@@ -8,11 +8,13 @@ repository = "https://github.com/lucky-edgelord/vectiq-rs"
 rust-version = "1.85"
 
 [features]
-default = ["xdc", "voice"]
+default = ["xdc", "voice", "visualizer"]
 # Mini games: the bot joins the apps' realtime channel as the referee.
 xdc = ["vector_sdk/xdc"]
-# Music in voice channels (needs ffmpeg and yt-dlp on the PATH to play).
+# Music and video in voice channels (needs ffmpeg and yt-dlp on the PATH to play).
 voice = ["vector_sdk/voice"]
+# A MilkDrop-style visualizer as the bot's video in voice calls (media.visualizer, `!visualizer`).
+visualizer = ["voice", "vector_sdk/video", "dep:vector-milkdrop"]
 
 [dependencies]
 vector_sdk = { version = "0.14.0", default-features = false }
@@ -50,6 +52,12 @@ wasmtime = { version = "51", default-features = false, features = ["component-mo
 wasmtime-wasi = "51"
 url = "2"
 reqwest = { version = "0.13", default-features = false }
+vector-milkdrop = { git = "https://github.com/lucky-edgelord/vector-milkdrop", features = ["sdk"], optional = true }
+
+# Headless video (for the visualizer) isn't in a published vector_sdk yet: build from the branch its
+# upstream PR comes from.
+[patch.crates-io]
+vector_sdk = { git = "https://github.com/lucky-edgelord/vector", branch = "headless-video" }
 
 [dev-dependencies]
 tempfile = "3"

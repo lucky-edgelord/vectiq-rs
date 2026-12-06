@@ -1,10 +1,10 @@
-//! Music cards: "Now playing" with cover art and a progress bar, and the queue (Python `render/music.py`).
+//! Media cards: "Now playing" with cover art and a progress bar, and the queue (Python `render/media.py`).
 
 use image::RgbImage;
 
 use super::cards::{hue, motif, ACCENT, BG, CARD, DIM, LINE, TEXT};
 use super::{Anchor, Canvas, Rgb, Weight};
-use crate::music::clock;
+use crate::media::clock;
 
 const RED: Rgb = (236, 72, 88);
 
@@ -41,6 +41,8 @@ pub struct PlayerState {
     pub up_next: usize,
     pub queue_seconds: i64,
     pub next_title: String,
+    /// The visualizer look showing, if it's on.
+    pub visualizer: String,
 }
 
 /// The cover cropped to a square, or a coloured tile with a note when there is none.
@@ -164,6 +166,9 @@ pub fn now_playing_card(t: &CardTrack, st: &PlayerState, community: &str) -> any
     }
     if !st.filter.is_empty() {
         cx = chip(&mut c, cx, cy, &st.filter, true);
+    }
+    if !st.visualizer.is_empty() {
+        cx = chip(&mut c, cx, cy, &st.visualizer, true);
     }
     if st.up_next > 0 {
         cx = chip(&mut c, cx, cy, &format!("{} up next", st.up_next), false);

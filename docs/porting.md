@@ -25,7 +25,7 @@ What the Rust Vectiq does today, compared with the Python one. A module that isn
 | Image guard (picture blocklist with the same dhash as Python, Sightengine and HTTP detectors) | ✅ (NudeNet and nsfw-detector are Python-only models; `block`/`test` take attached pictures, not replies yet) |
 | Events (RSVP by reaction, waitlists, reminders, repeats across DST, attendee roles, banner and month pictures, .ics files) | ✅ |
 | Notifications (YouTube, Twitch, RSS/Atom alerts) | ✅ |
-| Music (play/search/queue, vote-skip, loop, filters, seek, 24/7, now-playing and queue cards, reaction controls; `voice` feature, on by default; needs ffmpeg and yt-dlp) | ✅ |
+| Media (play/search/queue, vote-skip, loop, filters, seek, 24/7, now-playing and queue cards, reaction controls, the optional MilkDrop visualizer (`visualizer` feature, vector-milkdrop); `voice` feature, on by default; needs ffmpeg and yt-dlp) | ✅ |
 | Sentire (runs and supervises the Sentire bot: sentinel.toml from settings, its own identity, build with cargo, invite with a role, its dashboard page with the live log) | ✅ |
 | Sentire (official): invite Sentire-001 and keep its role in step, its dashboard page | ✅ (its role is updated by `!sentire role` or the page's button; Python also updates it when settings change) |
 | Games (Tic-Tac-Toe, Connect Four, Trivia, Slots as Mini Apps; the bot referees on the realtime channel; `xdc` feature, on by default) | ✅ |

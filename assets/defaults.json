@@ -26,7 +26,7 @@
   "leveling": true,
   "economy": true,
   "giveaways": true,
-  "music": false,
+  "media": false,
   "games": true,
   "webhooks": true,
   "mcp": false,
@@ -82,7 +82,7 @@
    "header_env": ""
   }
  },
- "music": {
+ "media": {
   "dj_role": "DJ",
   "default_volume": 80,
   "max_volume": 150,
@@ -100,6 +100,8 @@
   "max_playlist": 100,
   "ffmpeg": "ffmpeg",
   "bitrate": 128,
+  "visualizer": false,
+  "visualizer_preset": "Neon Bloom",
   "cookies_file": ""
  },
  "notifications": {

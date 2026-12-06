@@ -1,14 +1,14 @@
-//! Music against the fake Vector and a stand-in for yt-dlp/ffmpeg.
+//! Media against the fake Vector and a stand-in for yt-dlp/ffmpeg.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use vectiq::framework::Event;
+use vectiq::media::player::Sources;
+use vectiq::media::{Lookup, PcmStream, Source, Track};
 use vectiq::modules;
-use vectiq::modules::music::player;
-use vectiq::music::player::Sources;
-use vectiq::music::{Lookup, PcmStream, Source, Track};
+use vectiq::modules::media::player;
 use vectiq::testing::{rig, say, MEMBER, MOD};
 
 struct Tone(usize);
@@ -59,7 +59,7 @@ async fn settle() {
 #[tokio::test]
 async fn play_queue_skip_and_leave() {
     let (bot, fake) =
-        rig(modules::all(), "modules: {music: true}\nmusic: {cards: false, controls: false, dj_role: DJ}").await;
+        rig(modules::all(), "modules: {media: true}\nmedia: {cards: false, controls: false, dj_role: DJ}").await;
     *bot.state::<Sources>().0.lock().unwrap() = Arc::new(Fake { frames: 1_000_000 });
     bot.dispatch(say(MEMBER, "!play lofi")).await;
     assert!(fake.last().contains("Join a voice channel first."));
@@ -94,7 +94,7 @@ async fn play_queue_skip_and_leave() {
 
 #[tokio::test]
 async fn songs_play_through_and_the_queue_finishes() {
-    let (bot, fake) = rig(modules::all(), "modules: {music: true}\nmusic: {cards: false, controls: false}").await;
+    let (bot, fake) = rig(modules::all(), "modules: {media: true}\nmedia: {cards: false, controls: false}").await;
     *bot.state::<Sources>().0.lock().unwrap() = Arc::new(Fake { frames: 5 });
     fake.with(|s| {
         s.channels.push(vectiq::vector::ChannelInfo { id: "v1".into(), name: "lounge".into() });
@@ -149,9 +149,9 @@ impl Source for StereoFake {
 }
 
 #[tokio::test]
-async fn music_plays_in_stereo_at_the_configured_bitrate() {
+async fn media_plays_in_stereo_at_the_configured_bitrate() {
     let (bot, fake) =
-        rig(modules::all(), "modules: {music: true}\nmusic: {cards: false, controls: false, bitrate: 192}").await;
+        rig(modules::all(), "modules: {media: true}\nmedia: {cards: false, controls: false, bitrate: 192}").await;
     *bot.state::<Sources>().0.lock().unwrap() = Arc::new(StereoFake);
     fake.with(|s| {
         s.channels.push(vectiq::vector::ChannelInfo { id: "v1".into(), name: "lounge".into() });
@@ -168,4 +168,57 @@ async fn music_plays_in_stereo_at_the_configured_bitrate() {
     assert!(stereo > 0 && stereo % 1920 == 0, "{stereo}");
     assert_eq!(kbps, 192);
     bot.dispatch(say(MEMBER, "!leave")).await;
+}
+
+#[tokio::test]
+async fn the_visualizer_is_optional_with_a_command() {
+    let (bot, fake) = rig(modules::all(), "modules: {media: true}\nmedia: {cards: false, controls: false}").await;
+    *bot.state::<Sources>().0.lock().unwrap() = Arc::new(Fake { frames: 1_000_000 });
+    fake.with(|s| {
+        s.channels.push(vectiq::vector::ChannelInfo { id: "v1".into(), name: "lounge".into() });
+        s.voice.insert("v1".into(), vec![MEMBER.into()]);
+    });
+    bot.dispatch(say(MEMBER, "!play lofi")).await;
+    settle().await;
+    let call = fake.with(|s| s.calls[0].clone());
+    assert!(call.visual.lock().unwrap().is_none(), "off unless asked for");
+    let names = vectiq::vector::fake_presets();
+    bot.dispatch(say(MEMBER, "!visualizer")).await;
+    assert!(fake.last().contains("The visualizer is off"), "{}", fake.last());
+    bot.dispatch(say(MEMBER, "!visualizer on")).await;
+    assert!(fake.last().contains(&format!("Visualizer on: **{}**", names[0])), "{}", fake.last());
+    bot.dispatch(say(MEMBER, "!visualizer next")).await;
+    assert!(fake.last().contains(&format!("Look: **{}**", names[1])), "{}", fake.last());
+    assert_eq!(call.visual.lock().unwrap().as_deref(), Some(names[1].as_str()));
+    bot.dispatch(say(MEMBER, "!visualizer 3")).await;
+    assert!(fake.last().contains(&format!("Look: **{}**", names[2])), "{}", fake.last());
+    bot.dispatch(say(MEMBER, "!visualizer disco-nope")).await;
+    assert!(fake.last().contains("I don't know that look"), "{}", fake.last());
+    bot.dispatch(say(MEMBER, "!np")).await;
+    assert!(fake.texts().join("\n").contains(&format!("🌈 {}", names[2])), "{:?}", fake.texts());
+    bot.dispatch(say(MEMBER, "!visualizer off")).await;
+    assert!(call.visual.lock().unwrap().is_none());
+    bot.dispatch(say(MEMBER, "!visualizer previous")).await;
+    assert!(fake.last().contains(&format!("Look: **{}** (when the visualizer is on)", names[1])), "{}", fake.last());
+    bot.dispatch(say(MEMBER, "!visualizer on")).await;
+    assert_eq!(call.visual.lock().unwrap().as_deref(), Some(names[1].as_str()), "the look chosen while off is used");
+}
+
+#[tokio::test]
+async fn media_visualizer_starts_it_with_the_first_song() {
+    let names = vectiq::vector::fake_presets();
+    let cfg = format!(
+        "modules: {{media: true}}\nmedia: {{cards: false, controls: false, visualizer: true, visualizer_preset: '{}'}}",
+        names[1]
+    );
+    let (bot, fake) = rig(modules::all(), &cfg).await;
+    *bot.state::<Sources>().0.lock().unwrap() = Arc::new(Fake { frames: 1_000_000 });
+    fake.with(|s| {
+        s.channels.push(vectiq::vector::ChannelInfo { id: "v1".into(), name: "lounge".into() });
+        s.voice.insert("v1".into(), vec![MEMBER.into()]);
+    });
+    bot.dispatch(say(MEMBER, "!play lofi")).await;
+    settle().await;
+    let call = fake.with(|s| s.calls[0].clone());
+    assert_eq!(call.visual.lock().unwrap().as_deref(), Some(names[1].as_str()));
 }

@@ -276,7 +276,7 @@ mod tests {
     fn yaml_merges_over_defaults_and_env_sets_paths() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("config.yaml");
-        std::fs::write(&p, "prefix: '?'\nowners: [npub1abc]\nmodules: {music: true}\nappeals: {votes_needed: 3}\n")
+        std::fs::write(&p, "prefix: '?'\nowners: [npub1abc]\nmodules: {media: true}\nappeals: {votes_needed: 3}\n")
             .unwrap();
         let mut e = env();
         e.insert("VECTIQ_DATA_DIR".into(), "/srv/vq".into());
@@ -284,7 +284,7 @@ mod tests {
         let cfg = Config::load(Some(&p), &e).unwrap();
         assert_eq!(cfg.prefix(), "?");
         assert!(cfg.is_owner("npub1abc"));
-        assert!(cfg.enabled("music") && cfg.enabled("moderation"));
+        assert!(cfg.enabled("media") && cfg.enabled("moderation"));
         assert_eq!(cfg.i64("appeals.votes_needed", 0), 3);
         assert_eq!(cfg.i64("appeals.cooldown_days", 0), 7, "untouched keys keep their defaults");
         assert_eq!(cfg.db_path, PathBuf::from("/srv/vq/vectiq.db"));

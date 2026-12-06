@@ -3151,6 +3151,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nasm-rs"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "706bf8a5e8c8ddb99128c3291d31bd21f4bcde17f0f4c20ec678d85c74faa149"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "ndk-context"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3597,6 +3606,27 @@ name = "opaquerr"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4f933a4265d5cdad61d19bbdfc972ea5726d56cd8d3d57b8f2d3c365dd42bee9"
+
+[[package]]
+name = "openh264"
+version = "0.9.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a30840cd2b2cd6ae39af2544f66adf55357f68e0e4938a096fe0e9f8f412b59"
+dependencies = [
+ "openh264-sys2",
+ "wide",
+]
+
+[[package]]
+name = "openh264-sys2"
+version = "0.9.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8de206369120cab1be98e587adad1389e2ec00b63c62cdb3c13238000c1290a"
+dependencies = [
+ "cc",
+ "nasm-rs",
+ "walkdir",
+]
 
 [[package]]
 name = "openssl-probe"
@@ -4500,6 +4530,15 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "safe_arch"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42c6efa15875e6ecb39ca61fb0b0c1a40b84fac5a5ffe71eef7d1000c8eb3f5f"
+dependencies = [
+ "bytemuck",
+]
 
 [[package]]
 name = "salsa20"
@@ -5831,6 +5870,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "vector-milkdrop",
  "vector_sdk",
  "wasmtime",
  "wasmtime-wasi",
@@ -5840,8 +5880,7 @@ dependencies = [
 [[package]]
 name = "vector-calls"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ff6c83e2725c9f92803080f49521a8a91b318818ada720baa4a278008f8564b"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
 dependencies = [
  "bytes",
  "serde",
@@ -5852,8 +5891,7 @@ dependencies = [
 [[package]]
 name = "vector-core"
 version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18a6d418fe724de2b68502f52a1e4e9d7af062621ce57be21dfd6be1a335f2e2"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
 dependencies = [
  "aes 0.9.4",
  "argon2",
@@ -5921,21 +5959,31 @@ dependencies = [
 [[package]]
 name = "vector-media"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff6b4cc3209256d1b0df59cd52cec1c2f1e031b3e2b74a4854ce479f6f6e90de"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
 dependencies = [
  "async-trait",
+ "bytes",
  "iroh",
+ "openh264",
  "opus",
+ "serde_json",
  "tokio",
  "vector-core",
 ]
 
 [[package]]
+name = "vector-milkdrop"
+version = "0.1.0"
+source = "git+https://github.com/lucky-edgelord/vector-milkdrop#873f463ab8714899b8d3926195152abf7474be95"
+dependencies = [
+ "tokio",
+ "vector_sdk",
+]
+
+[[package]]
 name = "vector-push"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa94f2f1259e8f8b534e36f17f4ca6a7af96a9599091b8ee67b64589ff667fee"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -5953,8 +6001,7 @@ dependencies = [
 [[package]]
 name = "vector_sdk"
 version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a49a5222a3fc5f49c64ba635f2ebf794a66f00b1e2a11621f79c07c4e1803f04"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
 dependencies = [
  "nostr-sdk",
  "serde",
@@ -6455,6 +6502,16 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "wide"
+version = "1.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d920ac99c3c8edce110cb8d07dbb324d6d026011dce85b1e9355b70f0adacc4f"
+dependencies = [
+ "bytemuck",
+ "safe_arch",
+]
 
 [[package]]
 name = "widestring"

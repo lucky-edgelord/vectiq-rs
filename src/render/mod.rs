@@ -3,7 +3,7 @@
 
 pub mod calendar;
 pub mod cards;
-pub mod music;
+pub mod media;
 
 use std::sync::OnceLock;
 
