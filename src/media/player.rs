@@ -92,6 +92,8 @@ pub struct Player {
     /// The visualizer: off unless media.visualizer or `visualizer on`; it runs as the bot's camera.
     visual: AtomicBool,
     preset: Mutex<String>,
+    /// Bot TV: when the video playing now started (None: no video).
+    video_since: Mutex<Option<Instant>>,
 }
 
 type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -121,6 +123,22 @@ impl Player {
             covers: Mutex::new(HashMap::new()),
             visual: AtomicBool::new(c.bool("media.visualizer", false)),
             preset: Mutex::new(c.str("media.visualizer_preset", "")),
+            video_since: Mutex::new(None),
+        }
+    }
+
+    // -- Bot TV ----------------------------------------------------------------------------------
+
+    pub fn can_video(&self, bot: &Bot) -> bool {
+        self.link.can_video() && bot.config().bool("media.video", true)
+    }
+    /// Is a video playing now?
+    pub fn showing_video(&self) -> bool {
+        self.video_since.lock().unwrap().is_some()
+    }
+    fn end_video(&self) {
+        if self.video_since.lock().unwrap().take().is_some() {
+            self.link.stop_video();
         }
     }
 
@@ -144,6 +162,9 @@ impl Player {
             return Err("this build has no visualizer (the `visualizer` feature)".into());
         }
         let want = self.preset.lock().unwrap().clone();
+        if self.showing_video() {
+            return Ok(want); // a video has the camera; the visualizer follows it
+        }
         match self.link.start_visualizer(&want).await {
             Ok(name) => {
                 *self.preset.lock().unwrap() = name.clone();
@@ -196,6 +217,9 @@ impl Player {
     }
     /// Seconds into the track (what has actually been heard).
     pub fn position(&self) -> f64 {
+        if let Some(t) = *self.video_since.lock().unwrap() {
+            return t.elapsed().as_secs_f64();
+        }
         let fed = *self.start.lock().unwrap() + self.frames.load(Ordering::SeqCst) as f64 * 0.02;
         (fed - self.link.queued().as_secs_f64()).max(0.0)
     }
@@ -255,7 +279,11 @@ impl Player {
 
     async fn start(bot: &Arc<Bot>, p: &Arc<Player>, track: &mut Track, at: f64, filter: &str) -> anyhow::Result<()> {
         let how = lookup(bot, &track.requester, &track.requester_name, 1);
+        if track.video && p.can_video(bot) {
+            return Player::start_video(bot, p, track, &how).await;
+        }
         let stream = source(bot).open(track, at, filter, &how).await?;
+        p.end_video();
         p.link.set_bitrate(bot.config().i64("media.bitrate", 128).clamp(8, 320) as u32);
         let mine = p.gen.fetch_add(1, Ordering::SeqCst) + 1;
         p.link.hush();
@@ -267,6 +295,40 @@ impl Player {
         }
         tokio::spawn(Player::feed(bot.clone(), p.clone(), mine, stream));
         if at == 0.0 && bot.config().bool("media.announce", true) {
+            let (bot, p, t) = (bot.clone(), p.clone(), track.clone());
+            tokio::spawn(async move {
+                Player::announce(&bot, &p, &t, None).await;
+            });
+        }
+        Ok(())
+    }
+
+    /// Bot TV: the picture and its sound as the bot's camera. Videos play from the start, at their own volume.
+    async fn start_video(bot: &Arc<Bot>, p: &Arc<Player>, track: &mut Track, how: &Lookup) -> anyhow::Result<()> {
+        let tall = bot.config().i64("media.max_video_height", 720);
+        let url = source(bot).video_url(track, how, tall).await?;
+        let mine = p.gen.fetch_add(1, Ordering::SeqCst) + 1;
+        p.link.hush();
+        p.end_video();
+        p.link.stop_visualizer(); // one camera: the visualizer comes back after the video
+        p.paused.store(false, Ordering::SeqCst);
+        p.link.play_video(&url).await?;
+        *p.video_since.lock().unwrap() = Some(Instant::now());
+        let (b, pp) = (bot.clone(), p.clone());
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                if pp.gen.load(Ordering::SeqCst) != mine || pp.link.ended() {
+                    return;
+                }
+                if pp.link.video_ended() {
+                    pp.video_since.lock().unwrap().take();
+                    Player::play_next(b, pp, false).await;
+                    return;
+                }
+            }
+        });
+        if bot.config().bool("media.announce", true) {
             let (bot, p, t) = (bot.clone(), p.clone(), track.clone());
             tokio::spawn(async move {
                 Player::announce(&bot, &p, &t, None).await;
@@ -332,6 +394,7 @@ impl Player {
         st.queue.current = None;
         st.idle_since = Instant::now();
         self.link.hush();
+        self.end_video();
     }
 
     pub async fn leave(&self) {
@@ -382,16 +445,23 @@ impl Player {
         }
     }
 
-    pub fn caption(t: &Track) -> String {
+    pub fn caption(t: &Track, video: bool) -> String {
         let who =
             if t.requester_name.is_empty() { String::new() } else { format!(" · added by {}", t.requester_name) };
-        format!("🎶 **{}** `{}`{who}\n{}", t.title, t.length(), t.url)
+        let icon = if video { "📺" } else { "🎶" };
+        format!("{icon} **{}** `{}`{who}\n{}", t.title, t.length(), t.url)
     }
 
     pub async fn now_text(&self) -> String {
         let st = self.inner.lock().await;
         let Some(t) = &st.queue.current else { return "Nothing is playing.".into() };
-        let state = if self.paused() { "⏸️" } else { "▶️" };
+        let state = if self.showing_video() {
+            "📺"
+        } else if self.paused() {
+            "⏸️"
+        } else {
+            "▶️"
+        };
         let pos = format!("{} / {}", clock(self.position()), t.length());
         let mut extras = vec![format!("🔊 {}%", self.volume())];
         if st.queue.loop_mode != "off" {
@@ -402,6 +472,9 @@ impl Player {
         }
         if let Some(v) = self.visualizer() {
             extras.push(format!("🌈 {v}"));
+        }
+        if self.showing_video() {
+            extras.push("📺 video".into());
         }
         let who =
             if t.requester_name.is_empty() { String::new() } else { format!(" · added by {}", t.requester_name) };
@@ -434,10 +507,10 @@ impl Player {
             };
         }
         let sent = match png {
-            Some(b) => bot.vector.send_bytes(&chat, b, "now-playing.png", &Player::caption(t)).await,
+            Some(b) => bot.vector.send_bytes(&chat, b, "now-playing.png", &Player::caption(t, p.showing_video())).await,
             None => {
                 let rest = p.now_text().await.splitn(3, '\n').nth(2).unwrap_or("").to_string();
-                bot.vector.send(&chat, &format!("{}\n{rest}", Player::caption(t))).await
+                bot.vector.send(&chat, &format!("{}\n{rest}", Player::caption(t, p.showing_video()))).await
             }
         };
         let id = sent.ok()?;

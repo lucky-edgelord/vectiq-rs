@@ -222,3 +222,60 @@ async fn media_visualizer_starts_it_with_the_first_song() {
     let call = fake.with(|s| s.calls[0].clone());
     assert_eq!(call.visual.lock().unwrap().as_deref(), Some(names[1].as_str()));
 }
+
+#[tokio::test]
+async fn bot_tv_plays_video_tracks_and_watch_forces_video() {
+    struct Clips;
+    #[async_trait]
+    impl Source for Clips {
+        async fn search(&self, q: &str, how: &Lookup) -> anyhow::Result<Vec<Track>> {
+            Ok(vec![Track {
+                title: q.into(),
+                url: format!("https://x/{q}"),
+                duration: 60,
+                requester: how.requester.clone(),
+                video: q.starts_with("http"),
+                ..Default::default()
+            }])
+        }
+        async fn open(&self, _t: &mut Track, _s: f64, _f: &str, _h: &Lookup) -> anyhow::Result<Box<dyn PcmStream>> {
+            Ok(Box::new(Tone(1_000_000)))
+        }
+        async fn video_url(&self, t: &mut Track, _h: &Lookup, tall: i64) -> anyhow::Result<String> {
+            Ok(format!("https://cdn/{}@{tall}.mp4", t.title.replace("https://", "")))
+        }
+    }
+    let (bot, fake) =
+        rig(modules::all(), "modules: {media: true}\nmedia: {cards: false, controls: false, max_video_height: 480}")
+            .await;
+    *bot.state::<Sources>().0.lock().unwrap() = Arc::new(Clips);
+    fake.with(|s| {
+        s.channels.push(vectiq::vector::ChannelInfo { id: "v1".into(), name: "lounge".into() });
+        s.voice.insert("v1".into(), vec![MEMBER.into()]);
+    });
+    bot.dispatch(say(MEMBER, "!play https://clip")).await;
+    settle().await;
+    let call = fake.with(|s| s.calls[0].clone());
+    assert_eq!(call.videos.lock().unwrap().clone(), vec!["https://cdn/clip@480.mp4".to_string()]);
+    assert!(fake.texts().iter().any(|t| t.contains("📺 **https://clip**")), "{:?}", fake.texts());
+    let p = player(&bot, "g1").unwrap();
+    assert!(p.showing_video());
+    bot.dispatch(say(MEMBER, "!pause")).await;
+    assert!(fake.last().contains("Videos can't pause"), "{}", fake.last());
+    bot.dispatch(say(MEMBER, "!seek 0:30")).await;
+    assert!(fake.last().contains("Videos play from the start"), "{}", fake.last());
+    // a search hit is sound only with play, a video with watch
+    bot.dispatch(say(MEMBER, "!watch lofi")).await;
+    call.video_done.store(true, std::sync::atomic::Ordering::SeqCst); // the clip ends
+    for _ in 0..40 {
+        if call.videos.lock().unwrap().len() == 2 {
+            break;
+        }
+        settle().await;
+    }
+    assert_eq!(call.videos.lock().unwrap().last().map(String::as_str), Some("https://cdn/lofi@480.mp4"));
+    // media.video off: sound only, and watch says why
+    call.no_video.store(true, std::sync::atomic::Ordering::SeqCst);
+    bot.dispatch(say(MEMBER, "!watch more")).await;
+    assert!(fake.last().contains("Video is off here"), "{}", fake.last());
+}

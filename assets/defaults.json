@@ -102,6 +102,8 @@
   "bitrate": 128,
   "visualizer": false,
   "visualizer_preset": "Neon Bloom",
+  "video": true,
+  "max_video_height": 720,
   "cookies_file": ""
  },
  "notifications": {
