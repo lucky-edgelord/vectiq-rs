@@ -1,4 +1,4 @@
-//! One community's music player (Python `music/player.py`): the queue, the call, and a task that feeds the
+//! One community's media player (Python `media/player.py`): the queue, the call, and a task that feeds the
 //! call 20 ms of audio at a time. Every change of track bumps `gen`, which stops the old feeder.
 
 use std::collections::{HashMap, HashSet};
@@ -10,12 +10,22 @@ use std::time::{Duration, Instant};
 
 use super::{clock, scale, thumbnail_url, Lookup, Queue, Source, Track, YtDlp};
 use crate::bot::Bot;
-use crate::render::music::{now_playing_card, CardTrack, PlayerState};
+use crate::render::media::{now_playing_card, CardTrack, PlayerState};
 use crate::vector::VoiceLink;
 
 /// Reaction buttons under the "Now playing" card. Reacting (or un-reacting) presses the button.
-pub const CONTROLS: [(&str, &str); 6] =
-    [("⏯", "pause"), ("⏭", "skip"), ("⏹", "stop"), ("🔁", "loop"), ("🔀", "shuffle"), ("📜", "queue")];
+pub const CONTROLS: [(&str, &str); 8] = [
+    ("⏯", "pause"),
+    ("⏭", "skip"),
+    ("⏹", "stop"),
+    ("🔁", "loop"),
+    ("🔀", "shuffle"),
+    ("📜", "queue"),
+    ("🌈", "visualizer"),
+    ("🎨", "preset"),
+];
+/// Only shown when the call can draw a visualizer.
+pub const VISUALIZER_CONTROLS: [&str; 2] = ["🌈", "🎨"];
 
 pub fn control(emoji: &str) -> Option<&'static str> {
     let e = emoji.replace('\u{fe0f}', "");
@@ -47,13 +57,13 @@ pub fn lookup(bot: &Bot, requester: &str, requester_name: &str, limit: usize) ->
     let c = bot.config();
     Lookup {
         limit,
-        playlist: c.bool("music.allow_playlists", true),
-        max_playlist: c.i64("music.max_playlist", 100).max(1) as usize,
-        site: c.str("music.search", "ytsearch"),
+        playlist: c.bool("media.allow_playlists", true),
+        max_playlist: c.i64("media.max_playlist", 100).max(1) as usize,
+        site: c.str("media.search", "ytsearch"),
         requester: requester.into(),
         requester_name: requester_name.into(),
-        cookies: c.str("music.cookies_file", ""),
-        ffmpeg: c.str("music.ffmpeg", "ffmpeg"),
+        cookies: c.str("media.cookies_file", ""),
+        ffmpeg: c.str("media.ffmpeg", "ffmpeg"),
     }
 }
 
@@ -79,6 +89,9 @@ pub struct Player {
     frames: AtomicU64,
     start: Mutex<f64>,
     covers: Mutex<HashMap<String, Option<Vec<u8>>>>,
+    /// The visualizer: off unless media.visualizer or `visualizer on`; it runs as the bot's camera.
+    visual: AtomicBool,
+    preset: Mutex<String>,
 }
 
 type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -92,9 +105,9 @@ impl Player {
             link,
             text_channel: Mutex::new(text_channel.into()),
             inner: tokio::sync::Mutex::new(Inner {
-                queue: Queue::new(c.i64("music.max_queue", 500).max(1) as usize),
+                queue: Queue::new(c.i64("media.max_queue", 500).max(1) as usize),
                 filter: String::new(),
-                stay: c.bool("music.stay_247", false),
+                stay: c.bool("media.stay_247", false),
                 votes: HashSet::new(),
                 idle_since: Instant::now(),
                 alone_since: None,
@@ -102,11 +115,81 @@ impl Player {
             }),
             gen: AtomicU64::new(0),
             paused: AtomicBool::new(false),
-            volume: AtomicU32::new(c.i64("music.default_volume", 80).max(0) as u32),
+            volume: AtomicU32::new(c.i64("media.default_volume", 80).max(0) as u32),
             frames: AtomicU64::new(0),
             start: Mutex::new(0.0),
             covers: Mutex::new(HashMap::new()),
+            visual: AtomicBool::new(c.bool("media.visualizer", false)),
+            preset: Mutex::new(c.str("media.visualizer_preset", "")),
         }
+    }
+
+    // -- visualizer ----------------------------------------------------------------------------
+
+    pub fn can_visualize(&self) -> bool {
+        self.link.can_visualize()
+    }
+    /// The look showing, if the visualizer is on.
+    pub fn visualizer(&self) -> Option<String> {
+        self.link.visualizer()
+    }
+    /// The look it shows, or will show once it's on.
+    pub fn preset(&self) -> String {
+        self.visualizer().unwrap_or_else(|| self.preset.lock().unwrap().clone())
+    }
+    /// Turn the visualizer on. Err says why it can't.
+    pub async fn show_visualizer(&self) -> Result<String, String> {
+        self.visual.store(true, Ordering::SeqCst);
+        if !self.can_visualize() {
+            return Err("this build has no visualizer (the `visualizer` feature)".into());
+        }
+        let want = self.preset.lock().unwrap().clone();
+        match self.link.start_visualizer(&want).await {
+            Ok(name) => {
+                *self.preset.lock().unwrap() = name.clone();
+                Ok(name)
+            }
+            Err(e) => {
+                tracing::warn!("media: couldn't start the visualizer: {e:#}");
+                Err(format!("{e:#}"))
+            }
+        }
+    }
+    pub fn hide_visualizer(&self) {
+        self.visual.store(false, Ordering::SeqCst);
+        self.link.stop_visualizer();
+    }
+    /// `next`, `previous`, or a look's name or number. Remembered while it's off. None: no such look.
+    pub fn change_preset(&self, how: &str) -> Option<String> {
+        let names = crate::vector::fake_presets();
+        let cur = self.preset();
+        let name = match how {
+            "next" | "previous" => {
+                let i = names.iter().position(|n| *n == cur);
+                let n = names.len() as i64;
+                let j = match (i, how) {
+                    (None, "next") => 0,
+                    (None, _) => n - 1,
+                    (Some(i), "next") => (i as i64 + 1) % n,
+                    (Some(i), _) => (i as i64 - 1 + n) % n,
+                };
+                names[j as usize].clone()
+            }
+            _ => match how.parse::<usize>() {
+                Ok(k) if (1..=names.len()).contains(&k) => names[k - 1].clone(),
+                _ => {
+                    let low = how.to_lowercase();
+                    names
+                        .iter()
+                        .find(|n| n.to_lowercase() == low)
+                        .or_else(|| names.iter().find(|n| n.to_lowercase().contains(&low)))?
+                        .clone()
+                }
+            },
+        };
+        let shown = self.link.set_visualizer_preset(&name).unwrap_or(name);
+        *self.preset.lock().unwrap() = shown.clone();
+        Some(shown)
     }
     pub fn channel(&self) -> String {
         self.text_channel.lock().unwrap().clone()
@@ -156,14 +239,14 @@ impl Player {
                         return Some(t);
                     }
                     Err(e) => {
-                        tracing::warn!("music: couldn't play {}: {e:#}", t.url);
+                        tracing::warn!("media: couldn't play {}: {e:#}", t.url);
                         p.say(&bot, &format!("⚠️ Couldn't play **{}**, skipping it.", t.title)).await;
                         next = st.queue.advance(true);
                     }
                 }
             }
             st.idle_since = Instant::now();
-            if bot.config().bool("music.announce", true) && !st.queue.history.is_empty() {
+            if bot.config().bool("media.announce", true) && !st.queue.history.is_empty() {
                 p.say(&bot, "✅ The queue is finished. Add more with `play`.").await;
             }
             None
@@ -173,14 +256,17 @@ impl Player {
     async fn start(bot: &Arc<Bot>, p: &Arc<Player>, track: &mut Track, at: f64, filter: &str) -> anyhow::Result<()> {
         let how = lookup(bot, &track.requester, &track.requester_name, 1);
         let stream = source(bot).open(track, at, filter, &how).await?;
-        p.link.set_bitrate(bot.config().i64("music.bitrate", 128).clamp(8, 320) as u32);
+        p.link.set_bitrate(bot.config().i64("media.bitrate", 128).clamp(8, 320) as u32);
         let mine = p.gen.fetch_add(1, Ordering::SeqCst) + 1;
         p.link.hush();
         *p.start.lock().unwrap() = at;
         p.frames.store(0, Ordering::SeqCst);
         p.paused.store(false, Ordering::SeqCst);
+        if p.visual.load(Ordering::SeqCst) && p.visualizer().is_none() && p.can_visualize() {
+            let _ = p.show_visualizer().await;
+        }
         tokio::spawn(Player::feed(bot.clone(), p.clone(), mine, stream));
-        if at == 0.0 && bot.config().bool("music.announce", true) {
+        if at == 0.0 && bot.config().bool("media.announce", true) {
             let (bot, p, t) = (bot.clone(), p.clone(), track.clone());
             tokio::spawn(async move {
                 Player::announce(&bot, &p, &t, None).await;
@@ -292,6 +378,7 @@ impl Player {
             up_next: st.queue.len(),
             queue_seconds: st.queue.total_seconds(),
             next_title: st.queue.tracks.front().map(|t| t.title.clone()).unwrap_or_default(),
+            visualizer: self.visualizer().unwrap_or_default(),
         }
     }
 
@@ -313,6 +400,9 @@ impl Player {
         if !st.filter.is_empty() {
             extras.push(format!("🎛️ {}", st.filter));
         }
+        if let Some(v) = self.visualizer() {
+            extras.push(format!("🌈 {v}"));
+        }
         let who =
             if t.requester_name.is_empty() { String::new() } else { format!(" · added by {}", t.requester_name) };
         format!(
@@ -328,7 +418,7 @@ impl Player {
     pub async fn announce(bot: &Bot, p: &Player, t: &Track, channel: Option<&str>) -> Option<String> {
         let chat = channel.map(String::from).unwrap_or_else(|| p.channel());
         let mut png = None;
-        if bot.config().bool("music.cards", true) {
+        if bot.config().bool("media.cards", true) {
             let ct = p.card_track(t).await;
             let state = {
                 let st = p.inner.lock().await;
@@ -338,7 +428,7 @@ impl Player {
             png = match tokio::task::spawn_blocking(move || now_playing_card(&ct, &state, &community)).await {
                 Ok(Ok(b)) => Some(b),
                 _ => {
-                    tracing::error!("music: couldn't draw the now-playing card");
+                    tracing::error!("media: couldn't draw the now-playing card");
                     None
                 }
             };
@@ -352,8 +442,11 @@ impl Player {
         };
         let id = sent.ok()?;
         p.inner.lock().await.np_message = Some(id.clone());
-        if bot.config().bool("music.controls", true) {
+        if bot.config().bool("media.controls", true) {
             for (e, _) in CONTROLS {
+                if VISUALIZER_CONTROLS.contains(&e) && !p.can_visualize() {
+                    continue;
+                }
                 if bot.vector.react(&chat, &id, e).await.is_err() {
                     break;
                 }

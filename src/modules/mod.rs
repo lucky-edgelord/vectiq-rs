@@ -17,8 +17,8 @@ pub mod limits;
 pub mod linksafety;
 pub mod market;
 pub mod mcp;
+pub mod media;
 pub mod moderation;
-pub mod music;
 pub mod notifications;
 pub mod onboarding;
 pub mod restorepoints;
@@ -59,7 +59,7 @@ pub fn all() -> Vec<Arc<dyn Module>> {
         webhooks::module(),
         mcp::module(),
         games::module(),
-        music::module(),
+        media::module(),
         sentire::module(),
         sentire_official::module(),
         dashboard::module(),

@@ -326,7 +326,7 @@ pub trait Vector: Send + Sync {
     }
 }
 
-/// A voice call the bot is in: what the music player needs from it.
+/// A voice call the bot is in: what the media player needs from it.
 pub trait VoiceLink: Send + Sync {
     fn channel_id(&self) -> String;
     /// Queue 48 kHz mono PCM; false once the call is over.
@@ -341,12 +341,65 @@ pub trait VoiceLink: Send + Sync {
     fn hush(&self);
     fn ended(&self) -> bool;
     fn leave(&self);
+
+    // The visualizer: a MilkDrop-style picture shown as the bot's camera, driven by what's played.
+    /// Can this call show a visualizer (a build with the `visualizer` feature)?
+    fn can_visualize(&self) -> bool {
+        false
+    }
+    /// Start it on look `preset` (a name; unknown or empty is the first look). Returns the look showing.
+    fn start_visualizer<'a>(&'a self, _preset: &'a str) -> BoxFuture<'a, anyhow::Result<String>> {
+        Box::pin(async { anyhow::bail!("this build has no visualizer") })
+    }
+    fn stop_visualizer(&self) {}
+    /// The look showing, if the visualizer is on.
+    fn visualizer(&self) -> Option<String> {
+        None
+    }
+    /// Morph to look `name` (exact); returns the look showing, or None when it's off.
+    fn set_visualizer_preset(&self, _name: &str) -> Option<String> {
+        None
+    }
+}
+
+pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// Every visualizer look, in order (empty in a build without the `visualizer` feature).
+pub fn visualizer_presets() -> Vec<String> {
+    #[cfg(feature = "visualizer")]
+    return vector_milkdrop::Visualizer::preset_names().into_iter().map(String::from).collect();
+    #[cfg(not(feature = "visualizer"))]
+    Vec::new()
 }
 
 #[cfg(feature = "voice")]
 pub struct SdkVoice {
     channel: String,
-    call: Mutex<Option<vector_sdk::voice::VoiceCall>>,
+    call: Mutex<Option<Arc<vector_sdk::voice::VoiceCall>>>,
+    #[cfg(feature = "visualizer")]
+    viz: Mutex<Option<vector_milkdrop::sdk::Live>>,
+    #[cfg(feature = "visualizer")]
+    share: Mutex<Option<vector_sdk::voice::VideoShare>>,
+}
+
+#[cfg(feature = "voice")]
+impl SdkVoice {
+    pub fn new(channel: &str, call: vector_sdk::voice::VoiceCall) -> SdkVoice {
+        SdkVoice {
+            channel: channel.into(),
+            call: Mutex::new(Some(Arc::new(call))),
+            #[cfg(feature = "visualizer")]
+            viz: Mutex::new(None),
+            #[cfg(feature = "visualizer")]
+            share: Mutex::new(None),
+        }
+    }
+    fn heard(&self, _pcm: &[i16], _channels: u16) {
+        #[cfg(feature = "visualizer")]
+        if let Some(l) = self.viz.lock().unwrap().as_ref() {
+            l.audio(_pcm, _channels);
+        }
+    }
 }
 
 #[cfg(feature = "voice")]
@@ -355,10 +408,18 @@ impl VoiceLink for SdkVoice {
         self.channel.clone()
     }
     fn say(&self, pcm: &[i16]) -> bool {
-        self.call.lock().unwrap().as_ref().is_some_and(|c| c.say(pcm))
+        let ok = self.call.lock().unwrap().as_ref().is_some_and(|c| c.say(pcm));
+        if ok {
+            self.heard(pcm, 1);
+        }
+        ok
     }
     fn say_stereo(&self, interleaved: &[i16]) -> bool {
-        self.call.lock().unwrap().as_ref().is_some_and(|c| c.say_stereo(interleaved))
+        let ok = self.call.lock().unwrap().as_ref().is_some_and(|c| c.say_stereo(interleaved));
+        if ok {
+            self.heard(interleaved, 2);
+        }
+        ok
     }
     fn set_bitrate(&self, kbps: u32) -> u32 {
         self.call.lock().unwrap().as_ref().map_or(kbps, |c| c.set_bitrate(kbps))
@@ -370,14 +431,74 @@ impl VoiceLink for SdkVoice {
         if let Some(c) = self.call.lock().unwrap().as_ref() {
             c.hush();
         }
+        #[cfg(feature = "visualizer")]
+        if let Some(l) = self.viz.lock().unwrap().as_ref() {
+            l.hush();
+        }
     }
     fn ended(&self) -> bool {
         self.call.lock().unwrap().as_ref().is_none_or(|c| c.ended())
     }
     fn leave(&self) {
-        if let Some(c) = self.call.lock().unwrap().take() {
-            tokio::spawn(c.leave());
-        }
+        self.stop_visualizer();
+        let Some(mut call) = self.call.lock().unwrap().take() else { return };
+        tokio::spawn(async move {
+            // a visualizer starting right now may still hold the call for a moment
+            for _ in 0..100 {
+                match Arc::try_unwrap(call) {
+                    Ok(c) => return c.leave().await,
+                    Err(still) => call = still,
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            tracing::warn!("voice: couldn't leave the call cleanly");
+        });
+    }
+
+    #[cfg(feature = "visualizer")]
+    fn can_visualize(&self) -> bool {
+        true
+    }
+    #[cfg(feature = "visualizer")]
+    fn start_visualizer<'a>(&'a self, preset: &'a str) -> BoxFuture<'a, anyhow::Result<String>> {
+        Box::pin(async move {
+            if let Some(name) = self.visualizer() {
+                return Ok(name);
+            }
+            let call = self.call.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("not in a call"))?;
+            let (share, frames) = call
+                .share_frames_as(640, 360, vector_sdk::voice::VideoKind::Camera)
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            // the picture follows what's been heard; a weak link so leaving isn't held up
+            let weak = Arc::downgrade(&call);
+            drop(call);
+            let live =
+                vector_milkdrop::sdk::Live::new(frames, move || weak.upgrade().map(|c| c.queued()).unwrap_or_default());
+            if !preset.is_empty() {
+                live.set_preset_by_name(preset);
+            }
+            let name = live.preset_name().to_string();
+            *self.viz.lock().unwrap() = Some(live);
+            *self.share.lock().unwrap() = Some(share);
+            Ok(name)
+        })
+    }
+    #[cfg(feature = "visualizer")]
+    fn stop_visualizer(&self) {
+        self.viz.lock().unwrap().take();
+        self.share.lock().unwrap().take();
+    }
+    #[cfg(feature = "visualizer")]
+    fn visualizer(&self) -> Option<String> {
+        self.viz.lock().unwrap().as_ref().map(|l| l.preset_name().to_string())
+    }
+    #[cfg(feature = "visualizer")]
+    fn set_visualizer_preset(&self, name: &str) -> Option<String> {
+        let g = self.viz.lock().unwrap();
+        let l = g.as_ref()?;
+        l.set_preset_by_name(name);
+        Some(l.preset_name().to_string())
     }
 }
 
@@ -389,6 +510,9 @@ pub struct FakeVoice {
     pub stereo_samples: std::sync::atomic::AtomicUsize,
     pub bitrate: std::sync::atomic::AtomicU32,
     pub left: std::sync::atomic::AtomicBool,
+    /// The look the pretend visualizer shows, if it's on (the fake can always draw one).
+    pub visual: Mutex<Option<String>>,
+    pub visual_starts: std::sync::atomic::AtomicUsize,
 }
 
 impl VoiceLink for FakeVoice {
@@ -416,6 +540,42 @@ impl VoiceLink for FakeVoice {
     }
     fn leave(&self) {
         self.left.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.stop_visualizer();
+    }
+    fn can_visualize(&self) -> bool {
+        true
+    }
+    fn start_visualizer<'a>(&'a self, preset: &'a str) -> BoxFuture<'a, anyhow::Result<String>> {
+        Box::pin(async move {
+            let names = fake_presets();
+            let name = names.iter().find(|n| *n == preset).unwrap_or(&names[0]).clone();
+            self.visual_starts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(self.visual.lock().unwrap().get_or_insert(name).clone())
+        })
+    }
+    fn stop_visualizer(&self) {
+        self.visual.lock().unwrap().take();
+    }
+    fn visualizer(&self) -> Option<String> {
+        self.visual.lock().unwrap().clone()
+    }
+    fn set_visualizer_preset(&self, name: &str) -> Option<String> {
+        let mut v = self.visual.lock().unwrap();
+        let cur = v.as_mut()?;
+        if fake_presets().iter().any(|n| n == name) {
+            *cur = name.into();
+        }
+        Some(cur.clone())
+    }
+}
+
+/// The looks the fake knows: the real ones, or stand-ins in a build without the visualizer.
+pub fn fake_presets() -> Vec<String> {
+    let real = visualizer_presets();
+    if real.is_empty() {
+        ["Neon Bloom", "Ember", "Sunrise"].map(String::from).to_vec()
+    } else {
+        real
     }
 }
 
@@ -822,7 +982,7 @@ impl Vector for Sdk {
     #[cfg(feature = "voice")]
     async fn join_voice(&self, channel_id: &str) -> anyhow::Result<Arc<dyn VoiceLink>> {
         let call = self.bot.channel(channel_id).join_voice().await.map_err(err)?;
-        Ok(Arc::new(SdkVoice { channel: channel_id.into(), call: Mutex::new(Some(call)) }))
+        Ok(Arc::new(SdkVoice::new(channel_id, call)))
     }
     async fn download(&self, file: &File, author: &str) -> anyhow::Result<Vec<u8>> {
         match &file.sdk {

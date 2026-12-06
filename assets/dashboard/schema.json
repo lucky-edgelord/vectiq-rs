@@ -1096,11 +1096,11 @@
    ]
   },
   {
-   "id": "music",
-   "title": "Music",
+   "id": "media",
+   "title": "Media",
    "fields": [
     {
-     "path": "music.dj_role",
+     "path": "media.dj_role",
      "label": "DJ role",
      "type": "text",
      "help": "Who controls the player. Blank = everyone.",
@@ -1110,7 +1110,7 @@
      "max": null
     },
     {
-     "path": "music.default_volume",
+     "path": "media.default_volume",
      "label": "Starting volume (%)",
      "type": "int",
      "help": "",
@@ -1120,7 +1120,7 @@
      "max": 200
     },
     {
-     "path": "music.max_volume",
+     "path": "media.max_volume",
      "label": "Highest volume (%)",
      "type": "int",
      "help": "",
@@ -1130,7 +1130,7 @@
      "max": 200
     },
     {
-     "path": "music.vote_skip_ratio",
+     "path": "media.vote_skip_ratio",
      "label": "Share of listeners to vote-skip",
      "type": "number",
      "help": "",
@@ -1140,7 +1140,7 @@
      "max": 1
     },
     {
-     "path": "music.max_queue",
+     "path": "media.max_queue",
      "label": "Longest queue",
      "type": "int",
      "help": "",
@@ -1150,8 +1150,8 @@
      "max": 5000
     },
     {
-     "path": "music.max_track_minutes",
-     "label": "Longest song (minutes)",
+     "path": "media.max_track_minutes",
+     "label": "Longest track (minutes)",
      "type": "int",
      "help": "0 = no limit",
      "options": [],
@@ -1160,7 +1160,7 @@
      "max": 1440
     },
     {
-     "path": "music.search",
+     "path": "media.search",
      "label": "Search on",
      "type": "enum",
      "help": "",
@@ -1174,7 +1174,7 @@
      "max": null
     },
     {
-     "path": "music.allow_playlists",
+     "path": "media.allow_playlists",
      "label": "Allow playlists",
      "type": "bool",
      "help": "",
@@ -1184,7 +1184,7 @@
      "max": null
     },
     {
-     "path": "music.max_playlist",
+     "path": "media.max_playlist",
      "label": "Most songs from a playlist",
      "type": "int",
      "help": "",
@@ -1194,7 +1194,7 @@
      "max": 1000
     },
     {
-     "path": "music.leave_when_alone_seconds",
+     "path": "media.leave_when_alone_seconds",
      "label": "Leave when alone after (seconds)",
      "type": "int",
      "help": "",
@@ -1204,7 +1204,7 @@
      "max": 86400
     },
     {
-     "path": "music.leave_when_idle_seconds",
+     "path": "media.leave_when_idle_seconds",
      "label": "Leave when idle after (seconds)",
      "type": "int",
      "help": "",
@@ -1214,7 +1214,7 @@
      "max": 86400
     },
     {
-     "path": "music.stay_247",
+     "path": "media.stay_247",
      "label": "24/7 by default",
      "type": "bool",
      "help": "",
@@ -1224,7 +1224,7 @@
      "max": null
     },
     {
-     "path": "music.announce",
+     "path": "media.announce",
      "label": "Post \"Now playing\"",
      "type": "bool",
      "help": "",
@@ -1234,7 +1234,7 @@
      "max": null
     },
     {
-     "path": "music.cards",
+     "path": "media.cards",
      "label": "Picture cards",
      "type": "bool",
      "help": "Now playing and the queue as images with cover art",
@@ -1244,10 +1244,30 @@
      "max": null
     },
     {
-     "path": "music.controls",
+     "path": "media.controls",
      "label": "Reaction buttons",
      "type": "bool",
-     "help": "⏯ ⏭ ⏹ 🔁 🔀 📜 under Now playing",
+     "help": "⏯ ⏭ ⏹ 🔁 🔀 📜 under Now playing, and 🌈 🎨 for the visualizer",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "media.visualizer",
+     "label": "Visualizer",
+     "type": "bool",
+     "help": "A MilkDrop-style light show as video while music plays",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "media.visualizer_preset",
+     "label": "Visualizer look",
+     "type": "text",
+     "help": "e.g. Neon Bloom; !visualizer list shows them",
      "options": [],
      "restart": false,
      "min": null,
@@ -2265,19 +2285,20 @@
    ]
   },
   {
-   "id": "music",
-   "title": "Music",
-   "say": "Music! Who gets to control the player?",
+   "id": "media",
+   "title": "Media",
+   "say": "Music and video! Who gets to control the player?",
    "when": {
-    "modules.music": [
+    "modules.media": [
      true
     ]
    },
    "paths": [
-    "music.dj_role",
-    "music.default_volume",
-    "music.search",
-    "music.stay_247"
+    "media.dj_role",
+    "media.default_volume",
+    "media.search",
+    "media.stay_247",
+    "media.visualizer"
    ]
   },
   {
@@ -2341,10 +2362,10 @@
   "sentire.vision.enabled": "Should Sentire check pictures and video with a vision model?",
   "sentire.vision.base_url": "Where is that model? (an OpenAI-compatible address)",
   "sentire.vision.model": "Which model?",
-  "music.dj_role": "Which role can skip, loop and change the volume without a vote? Leave it empty to let everyone.",
-  "music.default_volume": "How loud should I start, in percent?",
-  "music.search": "Where should I search when someone types a song name?",
-  "music.stay_247": "Should I stay in the voice channel even when nobody's listening?",
+  "media.dj_role": "Which role can skip, loop and change the volume without a vote? Leave it empty to let everyone.",
+  "media.default_volume": "How loud should I start, in percent?",
+  "media.search": "Where should I search when someone types a song name?",
+  "media.stay_247": "Should I stay in the voice channel even when nobody's listening?",
   "linksafety.nsfw": "Should I also block adult sites?",
   "linksafety.action": "When someone posts a dangerous link, what should I do?",
   "linksafety.allow": "Any sites I should always allow, even if a list says otherwise?",
@@ -2357,7 +2378,8 @@
   "welcome.message": "What should I say when someone joins? You can use {mention}, {name}, {community} and {count}.",
   "welcome.leave_message": "And when someone leaves? Leave it empty to say nothing.",
   "onboarding.steps": "What should new members go through, in order? verify, rules, pick_roles, tutorial.",
-  "onboarding.required": "Do members have to pick a role before they're done?"
+  "onboarding.required": "Do members have to pick a role before they're done?",
+  "media.visualizer": "Should I show a colourful visualizer as video while music plays?"
  },
  "when": {
   "moderation.log_channel": {
@@ -2508,7 +2530,7 @@
    "kick": "Remove them; they could come back.",
    "ban": "Remove them and close the door they came through."
   },
-  "music.search": {
+  "media.search": {
    "ytsearch": "YouTube.",
    "ytmsearch": "YouTube Music: better for songs.",
    "scsearch": "SoundCloud."
@@ -2658,11 +2680,11 @@
    "slot": "giveaways"
   },
   {
-   "name": "music",
-   "label": "Music",
-   "help": "Plays music in voice channels: search or links, a queue, loops, filters, vote-skips and a DJ role",
+   "name": "media",
+   "label": "Media",
+   "help": "Plays music and video in voice channels: search or links, a queue, loops, filters, vote-skips, a DJ role and an optional visualizer",
    "group": "Fun",
-   "slot": "music"
+   "slot": "media"
   },
   {
    "name": "games",

@@ -1,5 +1,5 @@
-//! Music in voice channels, with the commands people know from the big Discord music bots (Python
-//! `cogs/music.py`). Needs the `voice` feature, and `ffmpeg` and `yt-dlp` on the PATH.
+//! Music and video in voice channels, with the commands people know from the big Discord music bots (Python
+//! `cogs/media.py`). Needs the `voice` feature, and `ffmpeg` and `yt-dlp` on the PATH.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -10,12 +10,12 @@ use async_trait::async_trait;
 use crate::bot::Bot;
 use crate::embed::{fail, ok, Embed};
 use crate::framework::{CmdError, Command, Ctx, Event, Module};
-use crate::music::player::{control, lookup, source, Player};
-use crate::music::{clock, parse_time, Track, FILTERS, LOOP_MODES};
-use crate::render::music::queue_card;
+use crate::media::player::{control, lookup, source, Player};
+use crate::media::{clock, parse_time, Track, FILTERS, LOOP_MODES};
+use crate::render::media::queue_card;
 use crate::vector::{perm, ChannelInfo};
 
-const ONLY: &str = "Music only works inside a community.";
+const ONLY: &str = "Media only works inside a community.";
 
 #[derive(Default)]
 pub struct State {
@@ -55,7 +55,7 @@ pub async fn is_dj(bot: &Bot, gid: &str, npub: &str, p: Option<&Player>) -> bool
     {
         return true;
     }
-    let role = bot.config().str("music.dj_role", "DJ");
+    let role = bot.config().str("media.dj_role", "DJ");
     if role.is_empty() {
         return true;
     }
@@ -81,7 +81,7 @@ async fn need_player(ctx: &Ctx, dj: bool) -> Result<Option<Arc<Player>>, CmdErro
     if dj && !is_dj(&ctx.bot, &g, ctx.author(), Some(&p)).await {
         ctx.send(fail(format!(
             "Only DJs can do that (the **{}** role, or staff).",
-            ctx.bot.config().str("music.dj_role", "DJ")
+            ctx.bot.config().str("media.dj_role", "DJ")
         )))
         .await?;
         return Ok(None);
@@ -134,7 +134,7 @@ async fn find(ctx: &Ctx, query: &str, limit: usize) -> Result<Option<Vec<Track>>
         Ok(t) => t,
         Err(e) => {
             let msg = e.to_string();
-            let text = if msg.starts_with("music needs") {
+            let text = if msg.starts_with("media needs") {
                 msg
             } else {
                 format!("I couldn't find that: {}", msg.chars().take(200).collect::<String>())
@@ -143,7 +143,7 @@ async fn find(ctx: &Ctx, query: &str, limit: usize) -> Result<Option<Vec<Track>>
             return Ok(None);
         }
     };
-    let limit_s = ctx.bot.config().i64("music.max_track_minutes", 0) * 60;
+    let limit_s = ctx.bot.config().i64("media.max_track_minutes", 0) * 60;
     if limit_s > 0 {
         tracks.retain(|t| t.live || t.duration == 0 || t.duration <= limit_s);
     }
@@ -192,7 +192,7 @@ async fn send_queue(bot: &Bot, chat: &str, p: &Player, page: usize) -> anyhow::R
     };
     let pages = len.div_ceil(10).max(1);
     let page = page.clamp(1, pages);
-    if bot.config().bool("music.cards", true) {
+    if bot.config().bool("media.cards", true) {
         let mut cards = vec![];
         for (n, t) in &rows {
             cards.push((*n, p.card_track(t).await));
@@ -211,7 +211,7 @@ async fn send_queue(bot: &Bot, chat: &str, p: &Player, page: usize) -> anyhow::R
                 .await?;
             return Ok(());
         }
-        tracing::error!("music: couldn't draw the queue card"); // fall back to text
+        tracing::error!("media: couldn't draw the queue card"); // fall back to text
     }
     let lines: Vec<String> =
         rows.iter().map(|(i, t)| format!("`{i}.` **{}** `{}` · {}", t.title, t.length(), t.requester_name)).collect();
@@ -238,7 +238,7 @@ async fn vote_skip(bot: &Arc<Bot>, p: &Arc<Player>, who: &str, gid: &str, say: &
         st.votes.insert(who.to_string());
         st.votes.len()
     };
-    let ratio = bot.config().f64("music.vote_skip_ratio", 0.5);
+    let ratio = bot.config().f64("media.vote_skip_ratio", 0.5);
     let need = ((listeners(bot, p).len() as f64 * ratio).ceil() as usize).max(1);
     if votes >= need {
         Player::skip(bot, p).await;
@@ -260,15 +260,15 @@ fn pos(ctx: &Ctx, i: usize, name: &str) -> Result<usize, CmdError> {
     Ok(ctx.int(i, name)?.max(0) as usize)
 }
 
-pub struct Music;
+pub struct Media;
 
 #[async_trait]
-impl Module for Music {
+impl Module for Media {
     fn id(&self) -> &'static str {
-        "music"
+        "media"
     }
     fn title(&self) -> &'static str {
-        "Music"
+        "Media"
     }
     fn commands(&self) -> Vec<Command> {
         vec![
@@ -613,7 +613,7 @@ impl Module for Music {
                         ctx.send(format!("🔊 {}%", p.volume())).await?;
                         return Ok(());
                     };
-                    let top = ctx.bot.config().i64("music.max_volume", 150);
+                    let top = ctx.bot.config().i64("media.max_volume", 150);
                     if !(0..=top).contains(&pct) {
                         ctx.send(fail(format!("Pick 0 to {top}."))).await?;
                         return Ok(());
@@ -637,7 +637,7 @@ impl Module for Music {
                     }
                     let Some(p) = need_player(&ctx, true).await? else { return Ok(()) };
                     let off = ["off", "none", "clear"].contains(&name.as_str());
-                    if !off && crate::music::filter(&name).is_none() {
+                    if !off && crate::media::filter(&name).is_none() {
                         let all: Vec<&str> = FILTERS.iter().map(|f| f.0).collect();
                         ctx.send(fail(format!("Unknown filter. Try: {}", all.join(", ")))).await?;
                         return Ok(());
@@ -665,6 +665,61 @@ impl Module for Music {
                     Ok(())
                 },
             ),
+            cmd("visualizer")
+                .alias("viz")
+                .alias("visualiser")
+                .help(
+                    "A MilkDrop-style light show as video while music plays: `visualizer on`, `off`, `next`, \
+                     `previous`, `list`, or a look's name or number. No argument says what's showing.",
+                )
+                .run(|ctx: Ctx| async move {
+                    let what = ctx.rest(0).trim().to_string();
+                    let word = what.to_lowercase();
+                    const NONE: &str = "This bot's Vector SDK has no visualizer yet.";
+                    if matches!(word.as_str(), "list" | "presets" | "looks") {
+                        let names = crate::vector::visualizer_presets();
+                        if names.is_empty() {
+                            ctx.send(fail(NONE)).await?;
+                            return Ok(());
+                        }
+                        let rows: Vec<String> =
+                            names.iter().enumerate().map(|(i, n)| format!("`{}.` {n}", i + 1)).collect();
+                        ctx.send(format!("🎨 Looks:\n{}", rows.join("\n"))).await?;
+                        return Ok(());
+                    }
+                    let Some(p) = need_player(&ctx, !what.is_empty()).await? else { return Ok(()) };
+                    let text = if what.is_empty() {
+                        match p.visualizer() {
+                            Some(v) => format!("🌈 The visualizer is on: **{v}**."),
+                            None => "🌈 The visualizer is off. Turn it on with `visualizer on`.".into(),
+                        }
+                    } else if !p.can_visualize() {
+                        fail(NONE)
+                    } else if matches!(word.as_str(), "on" | "start" | "show") {
+                        match p.show_visualizer().await {
+                            Ok(v) => format!("🌈 Visualizer on: **{v}**. Turn on video in the call to watch."),
+                            Err(e) => fail(format!("I couldn't start the visualizer: {e}")),
+                        }
+                    } else if matches!(word.as_str(), "off" | "stop" | "hide") {
+                        p.hide_visualizer();
+                        "🌈 Visualizer off.".into()
+                    } else {
+                        let how = match word.as_str() {
+                            "next" => "next",
+                            "previous" | "prev" | "back" => "previous",
+                            _ => what.as_str(),
+                        };
+                        match p.change_preset(how) {
+                            Some(v) => format!(
+                                "🎨 Look: **{v}**{}",
+                                if p.visualizer().is_some() { "" } else { " (when the visualizer is on)" }
+                            ),
+                            None => fail("I don't know that look. `visualizer list` shows them."),
+                        }
+                    };
+                    ctx.send(text).await?;
+                    Ok(())
+                }),
         ]
     }
 
@@ -681,7 +736,7 @@ impl Module for Music {
             }
             Event::ReactionRemoved { message_id, by, community_id: Some(g), still, .. } => {
                 // reactions toggle, so taking one back presses the button again: the one no longer held
-                for (e, _) in crate::music::player::CONTROLS {
+                for (e, _) in crate::media::player::CONTROLS {
                     if !still.iter().any(|s| s.replace('\u{fe0f}', "") == e) {
                         let np =
                             player(bot, g).and_then(|p| p.inner.try_lock().ok().and_then(|st| st.np_message.clone()));
@@ -748,7 +803,7 @@ async fn press(bot: &Arc<Bot>, gid: &str, message_id: &str, emoji: &str, by: &st
         "stop" => {
             p.leave().await;
             drop_player(bot, gid);
-            p.say(bot, &format!("⏹️ {who} stopped the music. Bye!")).await;
+            p.say(bot, &format!("⏹️ {who} stopped the player. Bye!")).await;
         }
         "loop" => {
             let mode = {
@@ -762,6 +817,23 @@ async fn press(bot: &Arc<Bot>, gid: &str, message_id: &str, emoji: &str, by: &st
             p.inner.lock().await.queue.shuffle();
             p.say(bot, &format!("🔀 {who} shuffled the queue.")).await;
         }
+        "visualizer" if p.can_visualize() => {
+            if p.visualizer().is_some() {
+                p.hide_visualizer();
+                p.say(bot, &format!("🌈 {who} turned the visualizer off.")).await;
+            } else {
+                let text = match p.show_visualizer().await {
+                    Ok(v) => format!("🌈 {who} turned the visualizer on: **{v}**."),
+                    Err(e) => fail(format!("I couldn't start the visualizer: {e}")),
+                };
+                p.say(bot, &text).await;
+            }
+        }
+        "preset" if p.can_visualize() => {
+            if let Some(v) = p.change_preset("next") {
+                p.say(bot, &format!("🎨 {who} changed the look: **{v}**.")).await;
+            }
+        }
         _ => {}
     }
 }
@@ -770,7 +842,7 @@ async fn press(bot: &Arc<Bot>, gid: &str, message_id: &str, emoji: &str, by: &st
 pub async fn watch(bot: &Bot) {
     let (alone_for, idle_for) = {
         let c = bot.config();
-        (c.f64("music.leave_when_alone_seconds", 60.0), c.f64("music.leave_when_idle_seconds", 300.0))
+        (c.f64("media.leave_when_alone_seconds", 60.0), c.f64("media.leave_when_idle_seconds", 300.0))
     };
     let all: Vec<(String, Arc<Player>)> =
         bot.state::<State>().players.lock().unwrap().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -802,5 +874,5 @@ pub async fn watch(bot: &Bot) {
 }
 
 pub fn module() -> Arc<dyn Module> {
-    Arc::new(Music)
+    Arc::new(Media)
 }
