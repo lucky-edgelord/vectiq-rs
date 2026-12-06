@@ -331,6 +331,10 @@ pub trait VoiceLink: Send + Sync {
     fn channel_id(&self) -> String;
     /// Queue 48 kHz mono PCM; false once the call is over.
     fn say(&self, pcm: &[i16]) -> bool;
+    /// Queue 48 kHz stereo PCM, left and right interleaved.
+    fn say_stereo(&self, interleaved: &[i16]) -> bool;
+    /// Set the Opus bitrate in kbit/s; returns the rate set.
+    fn set_bitrate(&self, kbps: u32) -> u32;
     /// Audio queued but not yet sent.
     fn queued(&self) -> std::time::Duration;
     /// Drop what is queued.
@@ -352,6 +356,12 @@ impl VoiceLink for SdkVoice {
     }
     fn say(&self, pcm: &[i16]) -> bool {
         self.call.lock().unwrap().as_ref().is_some_and(|c| c.say(pcm))
+    }
+    fn say_stereo(&self, interleaved: &[i16]) -> bool {
+        self.call.lock().unwrap().as_ref().is_some_and(|c| c.say_stereo(interleaved))
+    }
+    fn set_bitrate(&self, kbps: u32) -> u32 {
+        self.call.lock().unwrap().as_ref().map_or(kbps, |c| c.set_bitrate(kbps))
     }
     fn queued(&self) -> std::time::Duration {
         self.call.lock().unwrap().as_ref().map(|c| c.queued()).unwrap_or_default()
@@ -376,6 +386,8 @@ impl VoiceLink for SdkVoice {
 pub struct FakeVoice {
     pub channel: String,
     pub samples: std::sync::atomic::AtomicUsize,
+    pub stereo_samples: std::sync::atomic::AtomicUsize,
+    pub bitrate: std::sync::atomic::AtomicU32,
     pub left: std::sync::atomic::AtomicBool,
 }
 
@@ -386,6 +398,14 @@ impl VoiceLink for FakeVoice {
     fn say(&self, pcm: &[i16]) -> bool {
         self.samples.fetch_add(pcm.len(), std::sync::atomic::Ordering::SeqCst);
         !self.ended()
+    }
+    fn say_stereo(&self, interleaved: &[i16]) -> bool {
+        self.stereo_samples.fetch_add(interleaved.len(), std::sync::atomic::Ordering::SeqCst);
+        !self.ended()
+    }
+    fn set_bitrate(&self, kbps: u32) -> u32 {
+        self.bitrate.store(kbps, std::sync::atomic::Ordering::SeqCst);
+        kbps
     }
     fn queued(&self) -> std::time::Duration {
         std::time::Duration::ZERO

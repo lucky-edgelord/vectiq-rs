@@ -224,7 +224,7 @@ fn is_url(s: &str) -> bool {
     l.starts_with("http://") || l.starts_with("https://")
 }
 
-/// The ffmpeg command that turns `url` into 48 kHz mono 16-bit PCM on stdout.
+/// The ffmpeg command that turns `url` into 48 kHz stereo 16-bit PCM (interleaved) on stdout.
 pub fn ffmpeg_args(
     ffmpeg: &str,
     url: &str,
@@ -248,7 +248,7 @@ pub fn ffmpeg_args(
     if let Some(f) = filter(filter_name) {
         a.extend(["-af".into(), f.into()]);
     }
-    a.extend(["-f", "s16le", "-ar", "48000", "-ac", "1", "pipe:1"].map(String::from));
+    a.extend(["-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1"].map(String::from));
     a
 }
 
@@ -287,7 +287,11 @@ pub struct Lookup {
 /// 20 ms frames of 48 kHz mono audio, until the track ends.
 #[async_trait]
 pub trait PcmStream: Send {
+    /// The next 20 ms: 960 samples mono, or 1920 interleaved when [`stereo`](Self::stereo).
     async fn frame(&mut self) -> Option<Vec<i16>>;
+    fn stereo(&self) -> bool {
+        false
+    }
 }
 
 /// Where tracks come from. The real one runs yt-dlp and ffmpeg; tests use their own.
@@ -436,9 +440,12 @@ impl Ffmpeg {
 #[async_trait]
 impl PcmStream for Ffmpeg {
     async fn frame(&mut self) -> Option<Vec<i16>> {
-        let mut buf = [0u8; 1920];
+        let mut buf = [0u8; 3840];
         self.out.read_exact(&mut buf).await.ok()?;
         Some(buf.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect())
+    }
+    fn stereo(&self) -> bool {
+        true
     }
 }
 
@@ -493,7 +500,7 @@ mod tests {
             s.contains("-reconnect 1")
                 && s.contains("-ss 12.00")
                 && s.contains("-af asetrate=48000*1.25")
-                && s.ends_with("-ac 1 pipe:1")
+                && s.ends_with("-ac 2 pipe:1")
         );
         let mut pcm = [20000i16, -20000, 100];
         scale(&mut pcm, 2.0);
