@@ -5880,7 +5880,7 @@ dependencies = [
 [[package]]
 name = "vector-calls"
 version = "0.2.0"
-source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#7bdc33ca7d96091250f3916721c4ab718983c30e"
 dependencies = [
  "bytes",
  "serde",
@@ -5891,7 +5891,7 @@ dependencies = [
 [[package]]
 name = "vector-core"
 version = "0.13.1"
-source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#7bdc33ca7d96091250f3916721c4ab718983c30e"
 dependencies = [
  "aes 0.9.4",
  "argon2",
@@ -5959,7 +5959,7 @@ dependencies = [
 [[package]]
 name = "vector-media"
 version = "0.3.0"
-source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#7bdc33ca7d96091250f3916721c4ab718983c30e"
 dependencies = [
  "async-trait",
  "bytes",
@@ -5983,7 +5983,7 @@ dependencies = [
 [[package]]
 name = "vector-push"
 version = "0.1.0"
-source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#7bdc33ca7d96091250f3916721c4ab718983c30e"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -6001,7 +6001,7 @@ dependencies = [
 [[package]]
 name = "vector_sdk"
 version = "0.14.0"
-source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#3eb678d1b901030503fa275a7df25abd50dcec15"
+source = "git+https://github.com/lucky-edgelord/vector?branch=headless-video#7bdc33ca7d96091250f3916721c4ab718983c30e"
 dependencies = [
  "nostr-sdk",
  "serde",

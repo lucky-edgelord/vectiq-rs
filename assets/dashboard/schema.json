@@ -1272,6 +1272,26 @@
      "restart": false,
      "min": null,
      "max": null
+    },
+    {
+     "path": "media.video",
+     "label": "Bot TV",
+     "type": "bool",
+     "help": "A link to a video plays its picture too; !watch always does",
+     "options": [],
+     "restart": false,
+     "min": null,
+     "max": null
+    },
+    {
+     "path": "media.max_video_height",
+     "label": "Sharpest video (pixels high)",
+     "type": "int",
+     "help": "Lower uses less bandwidth",
+     "options": [],
+     "restart": false,
+     "min": 144,
+     "max": 1080
     }
    ]
   },

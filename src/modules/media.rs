@@ -155,8 +155,22 @@ async fn find(ctx: &Ctx, query: &str, limit: usize) -> Result<Option<Vec<Track>>
 }
 
 async fn enqueue(ctx: &Ctx, query: &str, front: bool) -> Result<(), CmdError> {
+    enqueue_as(ctx, query, front, false).await
+}
+
+/// `video`: play every track as video (Bot TV), even search hits.
+async fn enqueue_as(ctx: &Ctx, query: &str, front: bool, video: bool) -> Result<(), CmdError> {
     let Some(p) = connect(ctx).await? else { return Ok(()) };
-    let Some(tracks) = find(ctx, query, 1).await? else { return Ok(()) };
+    if video && !p.can_video(&ctx.bot) {
+        ctx.send(fail("Video is off here (`media.video`), or this build can't send it.")).await?;
+        return Ok(());
+    }
+    let Some(mut tracks) = find(ctx, query, 1).await? else { return Ok(()) };
+    if video {
+        for t in &mut tracks {
+            t.video = true;
+        }
+    }
     let (added, idle, len, max) = {
         let mut st = p.inner.lock().await;
         let n = st.queue.add(tracks.clone(), front);
@@ -285,6 +299,23 @@ impl Module for Media {
                     }
                     enqueue(&ctx, &q, false).await
                 }),
+            cmd("watch")
+                .alias("tv")
+                .alias("pv")
+                .alias("playvideo")
+                .usage("<query>")
+                .help("Bot TV: play a video, picture and sound, as the bot's camera. Search words or a link.")
+                .run(|ctx: Ctx| async move {
+                    let q = ctx.rest(0);
+                    if q.is_empty() {
+                        ctx.send(
+                            "What should I show? `watch <video name or link>`. Turn on video in the call to see it.",
+                        )
+                        .await?;
+                        return Ok(());
+                    }
+                    enqueue_as(&ctx, &q, false, true).await
+                }),
             cmd("playnext")
                 .alias("pn")
                 .alias("playtop")
@@ -373,6 +404,10 @@ impl Module for Media {
             ),
             cmd("pause").help("Pause the music.").run(|ctx: Ctx| async move {
                 let Some(p) = need_player(&ctx, true).await? else { return Ok(()) };
+                if p.showing_video() {
+                    ctx.send(fail("Videos can't pause. `skip` or `stop` instead.")).await?;
+                    return Ok(());
+                }
                 if !p.paused() && p.inner.lock().await.queue.current.is_some() {
                     p.pause();
                     ctx.send("⏸️ Paused. `resume` to carry on.").await?;
@@ -449,6 +484,10 @@ impl Module for Media {
                     let Some(t) = p.inner.lock().await.queue.current.clone() else { return Ok(()) };
                     if t.live {
                         ctx.send(fail("You can't seek in a live stream.")).await?;
+                        return Ok(());
+                    }
+                    if p.showing_video() {
+                        ctx.send(fail("Videos play from the start; `replay` starts this one again.")).await?;
                         return Ok(());
                     }
                     let rel = to.starts_with(['+', '-']);
@@ -619,7 +658,9 @@ impl Module for Media {
                         return Ok(());
                     }
                     p.set_volume(pct as u32);
-                    ctx.send(format!("🔊 {pct}%")).await?;
+                    let note =
+                        if p.showing_video() { " (from the next song; videos play at their own volume)" } else { "" };
+                    ctx.send(format!("🔊 {pct}%{note}")).await?;
                     Ok(())
                 },
             ),
@@ -647,10 +688,16 @@ impl Module for Media {
                         st.filter = if off { String::new() } else { name.clone() };
                         st.queue.current.as_ref().map(|t| t.live)
                     };
+                    let shown = if off { "off" } else { &name };
+                    if p.showing_video() {
+                        ctx.send(format!("🎛️ Filter: **{shown}** (from the next song; videos play as they are)"))
+                            .await?;
+                        return Ok(());
+                    }
                     if live == Some(false) {
                         Player::restart_at(&ctx.bot, &p, p.position()).await?;
                     }
-                    ctx.send(format!("🎛️ Filter: **{}**", if off { "off" } else { &name })).await?;
+                    ctx.send(format!("🎛️ Filter: **{shown}**")).await?;
                     Ok(())
                 }),
             cmd("247").alias("stay").alias("24/7").help("Stay in the channel even when it's empty or idle.").run(
@@ -697,6 +744,7 @@ impl Module for Media {
                         fail(NONE)
                     } else if matches!(word.as_str(), "on" | "start" | "show") {
                         match p.show_visualizer().await {
+                            Ok(_) if p.showing_video() => "🌈 The visualizer comes on after this video.".into(),
                             Ok(v) => format!("🌈 Visualizer on: **{v}**. Turn on video in the call to watch."),
                             Err(e) => fail(format!("I couldn't start the visualizer: {e}")),
                         }
@@ -791,6 +839,7 @@ async fn press(bot: &Arc<Bot>, gid: &str, message_id: &str, emoji: &str, by: &st
         return;
     }
     match action {
+        "pause" if p.showing_video() => {}
         "pause" => {
             if p.paused() {
                 p.resume();

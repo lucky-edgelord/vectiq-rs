@@ -8,13 +8,15 @@ repository = "https://github.com/lucky-edgelord/vectiq-rs"
 rust-version = "1.85"
 
 [features]
-default = ["xdc", "voice", "visualizer"]
+default = ["xdc", "voice", "video", "visualizer"]
 # Mini games: the bot joins the apps' realtime channel as the referee.
 xdc = ["vector_sdk/xdc"]
 # Music and video in voice channels (needs ffmpeg and yt-dlp on the PATH to play).
 voice = ["vector_sdk/voice"]
 # A MilkDrop-style visualizer as the bot's video in voice calls (media.visualizer, `!visualizer`).
-visualizer = ["voice", "vector_sdk/video", "dep:vector-milkdrop"]
+visualizer = ["video", "dep:vector-milkdrop"]
+# Bot TV: videos as the bot's camera in voice calls (media.video, `!watch`).
+video = ["voice", "vector_sdk/video"]
 
 [dependencies]
 vector_sdk = { version = "0.14.0", default-features = false }

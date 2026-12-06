@@ -360,6 +360,21 @@ pub trait VoiceLink: Send + Sync {
     fn set_visualizer_preset(&self, _name: &str) -> Option<String> {
         None
     }
+
+    // Bot TV: a video (picture and sound) as the bot's camera.
+    /// Can this call show video (a build with the `video` feature)?
+    fn can_video(&self) -> bool {
+        false
+    }
+    /// Play `source` (a file or a link ffmpeg reads), replacing any video playing.
+    fn play_video<'a>(&'a self, _source: &'a str) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(async { anyhow::bail!("this build has no video") })
+    }
+    /// Has the video finished (or none is playing)?
+    fn video_ended(&self) -> bool {
+        true
+    }
+    fn stop_video(&self) {}
 }
 
 pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
@@ -380,6 +395,8 @@ pub struct SdkVoice {
     viz: Mutex<Option<vector_milkdrop::sdk::Live>>,
     #[cfg(feature = "visualizer")]
     share: Mutex<Option<vector_sdk::voice::VideoShare>>,
+    #[cfg(feature = "video")]
+    video: Mutex<Option<vector_sdk::voice::VideoShare>>,
 }
 
 #[cfg(feature = "voice")]
@@ -392,6 +409,8 @@ impl SdkVoice {
             viz: Mutex::new(None),
             #[cfg(feature = "visualizer")]
             share: Mutex::new(None),
+            #[cfg(feature = "video")]
+            video: Mutex::new(None),
         }
     }
     fn heard(&self, _pcm: &[i16], _channels: u16) {
@@ -441,6 +460,7 @@ impl VoiceLink for SdkVoice {
     }
     fn leave(&self) {
         self.stop_visualizer();
+        self.stop_video();
         let Some(mut call) = self.call.lock().unwrap().take() else { return };
         tokio::spawn(async move {
             // a visualizer starting right now may still hold the call for a moment
@@ -500,6 +520,32 @@ impl VoiceLink for SdkVoice {
         l.set_preset_by_name(name);
         Some(l.preset_name().to_string())
     }
+
+    #[cfg(feature = "video")]
+    fn can_video(&self) -> bool {
+        true
+    }
+    #[cfg(feature = "video")]
+    fn play_video<'a>(&'a self, source: &'a str) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            self.stop_video();
+            let call = self.call.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("not in a call"))?;
+            let share = call
+                .share_video(vector_sdk::voice::VideoSource::parse(source))
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            *self.video.lock().unwrap() = Some(share);
+            Ok(())
+        })
+    }
+    #[cfg(feature = "video")]
+    fn video_ended(&self) -> bool {
+        self.video.lock().unwrap().as_ref().is_none_or(|v| v.ended())
+    }
+    #[cfg(feature = "video")]
+    fn stop_video(&self) {
+        self.video.lock().unwrap().take();
+    }
 }
 
 /// The fake's call: counts what was played.
@@ -513,6 +559,10 @@ pub struct FakeVoice {
     /// The look the pretend visualizer shows, if it's on (the fake can always draw one).
     pub visual: Mutex<Option<String>>,
     pub visual_starts: std::sync::atomic::AtomicUsize,
+    /// The videos played, and whether the current one has ended (tests end it).
+    pub videos: Mutex<Vec<String>>,
+    pub video_done: std::sync::atomic::AtomicBool,
+    pub no_video: std::sync::atomic::AtomicBool,
 }
 
 impl VoiceLink for FakeVoice {
@@ -541,6 +591,23 @@ impl VoiceLink for FakeVoice {
     fn leave(&self) {
         self.left.store(true, std::sync::atomic::Ordering::SeqCst);
         self.stop_visualizer();
+        self.stop_video();
+    }
+    fn can_video(&self) -> bool {
+        !self.no_video.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn play_video<'a>(&'a self, source: &'a str) -> BoxFuture<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            self.videos.lock().unwrap().push(source.into());
+            self.video_done.store(false, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+    }
+    fn video_ended(&self) -> bool {
+        self.video_done.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn stop_video(&self) {
+        self.video_done.store(true, std::sync::atomic::Ordering::SeqCst);
     }
     fn can_visualize(&self) -> bool {
         true

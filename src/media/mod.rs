@@ -27,6 +27,8 @@ pub struct Track {
     pub requester: String,
     pub requester_name: String,
     pub live: bool,
+    /// play the picture too (Bot TV), not just the sound
+    pub video: bool,
 }
 
 impl Track {
@@ -306,6 +308,11 @@ pub trait Source: Send + Sync {
         filter: &str,
         how: &Lookup,
     ) -> anyhow::Result<Box<dyn PcmStream>>;
+    /// Bot TV: the direct link to `track`'s picture and sound together.
+    async fn video_url(&self, track: &mut Track, how: &Lookup, max_height: i64) -> anyhow::Result<String> {
+        let _ = (how, max_height);
+        Ok(track.url.clone())
+    }
 }
 
 pub fn track_of(info: &Value, requester: &str, requester_name: &str) -> Track {
@@ -331,7 +338,24 @@ pub fn track_of(info: &Value, requester: &str, requester_name: &str) -> Track {
         requester: requester.into(),
         requester_name: requester_name.into(),
         live: info["is_live"].as_bool().unwrap_or(false),
+        video: has_video(info),
     }
+}
+
+/// Does a fully looked-up link have a picture? (Flat search and playlist entries don't say, so: no.)
+pub fn has_video(info: &Value) -> bool {
+    let formats = info["formats"].as_array();
+    if info["_type"].as_str() == Some("url") || (info["ie_key"].is_string() && formats.is_none()) {
+        return false;
+    }
+    let pic = |v: &Value| v["vcodec"].as_str().is_some_and(|c| !c.is_empty() && c != "none");
+    pic(info) || formats.is_some_and(|f| f.iter().any(pic))
+}
+
+/// yt-dlp's pick for Bot TV: one file with both picture and sound (ffmpeg plays a single link).
+pub fn video_format(max_height: i64) -> String {
+    let h = max_height.max(144);
+    format!("best[vcodec!=none][acodec!=none][height<={h}]/best[vcodec!=none][acodec!=none]/best[height<={h}]/best")
 }
 
 /// yt-dlp and ffmpeg, as programs on the PATH.
@@ -407,6 +431,18 @@ impl Source for YtDlp {
             .map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
             .unwrap_or_default();
         Ok(Box::new(Ffmpeg::spawn(&ffmpeg_args(&how.ffmpeg, &stream, &headers, start, filter_name))?))
+    }
+    async fn video_url(&self, t: &mut Track, how: &Lookup, max_height: i64) -> anyhow::Result<String> {
+        let args = vec!["-f".into(), video_format(max_height), "--no-playlist".into(), t.url.clone()];
+        let mut info = ytdlp(args, &how.cookies).await?;
+        if let Some(first) = info["entries"].as_array().and_then(|e| e.iter().find(|x| x.is_object())).cloned() {
+            info = first;
+        }
+        if t.duration == 0 {
+            t.duration = info["duration"].as_f64().unwrap_or(0.0) as i64;
+        }
+        t.live = t.live || info["is_live"].as_bool().unwrap_or(false);
+        Ok(info["url"].as_str().ok_or_else(|| anyhow::anyhow!("no video in that link"))?.to_string())
     }
 }
 
