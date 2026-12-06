@@ -99,6 +99,7 @@
   "allow_playlists": true,
   "max_playlist": 100,
   "ffmpeg": "ffmpeg",
+  "bitrate": 128,
   "cookies_file": ""
  },
  "notifications": {

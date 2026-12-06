@@ -173,6 +173,7 @@ impl Player {
     async fn start(bot: &Arc<Bot>, p: &Arc<Player>, track: &mut Track, at: f64, filter: &str) -> anyhow::Result<()> {
         let how = lookup(bot, &track.requester, &track.requester_name, 1);
         let stream = source(bot).open(track, at, filter, &how).await?;
+        p.link.set_bitrate(bot.config().i64("music.bitrate", 128).clamp(8, 320) as u32);
         let mine = p.gen.fetch_add(1, Ordering::SeqCst) + 1;
         p.link.hush();
         *p.start.lock().unwrap() = at;
@@ -208,7 +209,11 @@ impl Player {
                 return;
             }
             scale(&mut frame, p.volume() as f32 / 100.0);
-            p.link.say(&frame);
+            if stream.stereo() {
+                p.link.say_stereo(&frame);
+            } else {
+                p.link.say(&frame);
+            }
             p.frames.fetch_add(1, Ordering::SeqCst);
         }
         drop(stream);

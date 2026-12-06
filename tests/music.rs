@@ -118,3 +118,54 @@ async fn songs_play_through_and_the_queue_finishes() {
     assert!(fake.last().contains("Nothing found."));
     bot.handle(Event::Ready).await;
 }
+
+struct StereoTone(usize);
+
+#[async_trait]
+impl PcmStream for StereoTone {
+    async fn frame(&mut self) -> Option<Vec<i16>> {
+        if self.0 == 0 {
+            return None;
+        }
+        self.0 -= 1;
+        tokio::task::yield_now().await;
+        Some(vec![1000; 1920])
+    }
+    fn stereo(&self) -> bool {
+        true
+    }
+}
+
+struct StereoFake;
+
+#[async_trait]
+impl Source for StereoFake {
+    async fn search(&self, q: &str, how: &Lookup) -> anyhow::Result<Vec<Track>> {
+        Fake { frames: 0 }.search(q, how).await
+    }
+    async fn open(&self, _t: &mut Track, _start: f64, _f: &str, _how: &Lookup) -> anyhow::Result<Box<dyn PcmStream>> {
+        Ok(Box::new(StereoTone(1_000_000)))
+    }
+}
+
+#[tokio::test]
+async fn music_plays_in_stereo_at_the_configured_bitrate() {
+    let (bot, fake) =
+        rig(modules::all(), "modules: {music: true}\nmusic: {cards: false, controls: false, bitrate: 192}").await;
+    *bot.state::<Sources>().0.lock().unwrap() = Arc::new(StereoFake);
+    fake.with(|s| {
+        s.channels.push(vectiq::vector::ChannelInfo { id: "v1".into(), name: "lounge".into() });
+        s.voice.insert("v1".into(), vec![MEMBER.into()]);
+    });
+    bot.dispatch(say(MEMBER, "!play lofi")).await;
+    settle().await;
+    let (mono, stereo, kbps) = fake.with(|s| {
+        let c = &s.calls[0];
+        use std::sync::atomic::Ordering::SeqCst;
+        (c.samples.load(SeqCst), c.stereo_samples.load(SeqCst), c.bitrate.load(SeqCst))
+    });
+    assert_eq!(mono, 0);
+    assert!(stereo > 0 && stereo % 1920 == 0, "{stereo}");
+    assert_eq!(kbps, 192);
+    bot.dispatch(say(MEMBER, "!leave")).await;
+}
