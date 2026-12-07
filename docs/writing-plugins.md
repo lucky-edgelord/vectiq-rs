@@ -175,7 +175,7 @@ Export the `plugin` world, and use the same manifest.
 A marketplace is a GitHub repository with `modules/catalog.json`. To add a plugin:
 
 ```sh
-python3 tools/pack_plugin.py hello.module.json target/wasm32-wasip2/release/hello.wasm --marketplace ../aio-marketplace/modules
+python3 tools/pack_plugin.py hello.module.json target/wasm32-wasip2/release/hello.wasm --marketplace ../vectiq-marketplace/modules
 ```
 
 That copies the plugin to `modules/wasm/hello_plugin-1.0.0.wasm` and writes

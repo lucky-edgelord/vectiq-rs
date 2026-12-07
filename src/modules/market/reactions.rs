@@ -22,7 +22,7 @@ use crate::vector::Incoming;
 pub const ID: &str = "reactions";
 const IMAGE_EXT: [&str; 5] = ["gif", "png", "jpg", "jpeg", "webp"];
 pub const DEFAULT_BASE: &str =
-    "https://raw.githubusercontent.com/lucky-edgelord/aio-marketplace/main/modules/media/reactions/pictures/";
+    "https://raw.githubusercontent.com/lucky-edgelord/vectiq-marketplace/main/modules/media/reactions/pictures/";
 pub const DEFAULT_RULES: &str = "happy: yay, hooray, good news\nsad: rip, f in chat\nyes: sounds good, will do\nno: absolutely not, nope\ndance: let's party\n";
 
 /// category -> picture names on the host

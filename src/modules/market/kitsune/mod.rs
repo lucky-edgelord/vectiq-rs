@@ -23,7 +23,7 @@ use video::{Bank, FRAMES, MOODS};
 
 pub const ID: &str = "kitsune";
 pub const DEFAULT_SPRITES: &str =
-    "https://raw.githubusercontent.com/lucky-edgelord/aio-marketplace/main/modules/media/kitsune/sprites/";
+    "https://raw.githubusercontent.com/lucky-edgelord/vectiq-marketplace/main/modules/media/kitsune/sprites/";
 const THUMBS: [(&str, i64); 2] = [("👍", 1), ("👎", -1)];
 const PROFILE_NAME: &str = "Kitsune";
 const PROFILE_ABOUT: &str =

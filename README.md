@@ -2,7 +2,7 @@
 
 Vectiq is the all-in-one community bot for [Vector](https://vectorapp.io): moderation, ban appeals, onboarding, leveling, economy, tickets, a web dashboard and more. This is its Rust version, built straight on the Vector SDK's Rust core (`vector_sdk`), with no Python underneath.
 
-It is a drop-in replacement for [the Python Vectiq](https://github.com/lucky-edgelord/aio-vector-bot): it reads the **same `config.yaml`**, the **same `.env`** and opens the **same `data/vectiq.db`**, so you can stop one and start the other without losing settings, cases, levels or balances.
+It is a drop-in replacement for [the Python Vectiq](https://github.com/lucky-edgelord/vectiq-py): it reads the **same `config.yaml`**, the **same `.env`** and opens the **same `data/vectiq.db`**, so you can stop one and start the other without losing settings, cases, levels or balances.
 
 > **Status: early.** The core is in place; the modules are being ported one by one. See [docs/porting.md](docs/porting.md) for what works today. Until a module you rely on is ported, keep running the Python bot.
 

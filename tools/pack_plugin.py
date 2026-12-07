@@ -7,7 +7,7 @@
     python3 tools/pack_plugin.py hello.module.json hello.wasm --embed -o hello-standalone.module.json
         puts the plugin inside the file (wasm.data, base64), so it installs on its own from the dashboard
 
-    python3 tools/pack_plugin.py hello.module.json hello.wasm --marketplace ../aio-marketplace/modules
+    python3 tools/pack_plugin.py hello.module.json hello.wasm --marketplace ../vectiq-marketplace/modules
         copies the plugin to <marketplace>/wasm/<id>-<release>.wasm and the manifest to <marketplace>/<id>.module.json
 
 Nothing but the standard library is needed.

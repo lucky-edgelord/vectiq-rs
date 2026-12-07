@@ -285,7 +285,7 @@ fn fake_marketplace() {
         let (eight, other, catalog) = (eight.clone(), other.clone(), catalog.clone());
         Box::pin(async move {
             assert!(
-                url.starts_with("https://raw.githubusercontent.com/lucky-edgelord/aio-marketplace/main/modules/"),
+                url.starts_with("https://raw.githubusercontent.com/lucky-edgelord/vectiq-marketplace/main/modules/"),
                 "{url}"
             );
             Ok(match url.rsplit('/').next().unwrap() {
@@ -319,7 +319,7 @@ async fn marketplace_installs_json_modules_and_switches_built_ins_on() {
     assert_eq!((m("kitsune")["kind"].clone(), m("kitsune")["blocked"].clone()), (json!("data"), json!(false)));
     assert_eq!(m("other_code")["blocked"], json!(true));
     assert_eq!(m("magic_8ball")["images"], json!([{"src": "media/x/a.webp", "caption": "A"}]));
-    assert!(d["media"].as_str().unwrap().ends_with("/aio-marketplace/main/modules/"));
+    assert!(d["media"].as_str().unwrap().ends_with("/vectiq-marketplace/main/modules/"));
     let (_, p, _) = call(&w, "POST", "/api/library/preview", t, Some(json!({"id": "kitsune"}))).await;
     assert!(p["ok"] == true && p["module"]["commands"].as_array().unwrap().contains(&json!("kitsune")), "{p}");
     let (_, p, _) = call(&w, "POST", "/api/library/preview", t, Some(json!({"id": "magic_8ball"}))).await;
@@ -355,7 +355,7 @@ async fn marketplace_installs_json_modules_and_switches_built_ins_on() {
     assert_eq!(
         got,
         [
-            ("magic_8ball".into(), true, "marketplace lucky-edgelord/aio-marketplace".into()),
+            ("magic_8ball".into(), true, "marketplace lucky-edgelord/vectiq-marketplace".into()),
             ("kitsune".into(), true, "built in".into())
         ]
     );
@@ -427,7 +427,7 @@ async fn modules_python_installed_are_the_built_in_ones_here() {
     std::fs::write(dir.join("fable.module.json"), r#"{"format":"vectiq-module","id":"fable","name":"Fable","release":"1.1.0","code":{"entry":"cog","files":{"cog.py":""}}}"#).unwrap();
     std::fs::write(
         dir.join("fable.source.json"),
-        r#"{"source":"marketplace lucky-edgelord/aio-marketplace","sha256":"","release":"1.1.0","installed_at":1}"#,
+        r#"{"source":"marketplace lucky-edgelord/vectiq-marketplace","sha256":"","release":"1.1.0","installed_at":1}"#,
     )
     .unwrap();
     // the loader skips it quietly; the Installed list shows the built-in one, once
