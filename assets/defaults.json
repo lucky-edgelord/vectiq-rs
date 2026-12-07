@@ -242,7 +242,7 @@
   "allow_install": false
  },
  "marketplace": {
-  "repo": "lucky-edgelord/aio-marketplace",
+  "repo": "lucky-edgelord/vectiq-marketplace",
   "branch": "main",
   "allow_code": false
  },
@@ -358,7 +358,7 @@
   "notify": true,
   "auto_install": false,
   "restart": true,
-  "repo": "lucky-edgelord/aio-vector-bot"
+  "repo": "lucky-edgelord/vectiq-py"
  },
  "securitycam": {
   "channel": "",

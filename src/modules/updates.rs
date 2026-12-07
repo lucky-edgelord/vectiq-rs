@@ -25,7 +25,7 @@ pub struct State {
 fn repo(bot: &Bot) -> String {
     // the Python bot's default repo means "not set" here: this is the Rust build
     let r = bot.config().str("updates.repo", REPO);
-    if r == "lucky-edgelord/aio-vector-bot" {
+    if r == "lucky-edgelord/vectiq-py" {
         REPO.into()
     } else {
         r

@@ -25,7 +25,7 @@ use sim::Circuit;
 
 pub const ID: &str = "quantum";
 pub const DEFAULT_ASSETS: &str =
-    "https://raw.githubusercontent.com/lucky-edgelord/aio-marketplace/main/modules/media/quantum/assets/";
+    "https://raw.githubusercontent.com/lucky-edgelord/vectiq-marketplace/main/modules/media/quantum/assets/";
 const ASSET_FILES: [&str; 5] = [
     "IBMPlexSans-Regular.ttf",
     "IBMPlexSans-SemiBold.ttf",

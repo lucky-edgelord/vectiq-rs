@@ -1,4 +1,4 @@
-//! The marketplace's code modules (lucky-edgelord/aio-marketplace), built in: in Python they arrive as JSON modules
+//! The marketplace's code modules (lucky-edgelord/vectiq-marketplace), built in: in Python they arrive as JSON modules
 //! carrying Python; here each is native Rust with the same id, settings, commands and wording.
 
 pub mod ai_automod;

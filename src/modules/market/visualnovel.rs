@@ -21,7 +21,7 @@ use crate::vector::Incoming;
 
 pub const ID: &str = "visualnovel";
 pub const DEFAULT_ASSETS: &str =
-    "https://raw.githubusercontent.com/lucky-edgelord/aio-marketplace/main/modules/media/visualnovel/assets/";
+    "https://raw.githubusercontent.com/lucky-edgelord/vectiq-marketplace/main/modules/media/visualnovel/assets/";
 const PREV: &str = "◀️";
 const NEXT: &str = "▶️";
 const MAP: &str = "🗺️";
