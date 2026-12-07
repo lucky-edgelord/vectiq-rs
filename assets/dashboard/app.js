@@ -864,7 +864,7 @@ function liveFeed() {
     }
     timer = setTimeout(tick, 3000);
   }
-  tick();
+  timer = setTimeout(tick, 0);   // after the card is on the page: tick() stops when the list isn't attached
   return card("Live feed", h("div", { class: "row" }, state, h("span", { class: "grow" }), pause), list,
     h("p", { class: "faint" }, "Shown here only; nothing is saved. A restart clears it."));
 }
